@@ -10,7 +10,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 /** Something the person can do about a failure. The session screen turns these into buttons. */
-enum class RecoveryAction { RETRY, EDIT_CREDENTIALS, EDIT_CONNECTION }
+enum class RecoveryAction { RETRY, EDIT_CREDENTIALS, EDIT_CONNECTION, CONNECT_WITHOUT_VERIFYING }
 
 /** Why a connection attempt did not produce a session. */
 sealed interface ConnectionFailure {
@@ -31,6 +31,27 @@ sealed interface ConnectionFailure {
     /** Another viewer holds the screen. */
     data class Busy(val detail: String) : ConnectionFailure
 
+    /** The server does not speak Apple's protocol (another RFB version). Nothing was sent to it. */
+    data class OtherProtocol(val detail: String?) : ConnectionFailure
+
+    /** The server sent something that breaks the protocol. */
+    data class ProtocolViolation(val detail: String?) : ConnectionFailure
+
+    /**
+     * The Mac accepted the password but could not prove it holds the account: it may not be the
+     * computer meant. Nothing more was sent.
+     */
+    data object ServerNotAuthenticated : ConnectionFailure
+
+    /**
+     * The computer proved its identity before, and what answered now cannot. Nothing was sent;
+     * the person may go ahead without the check.
+     */
+    data class IdentityUnverifiable(val computerName: String) : ConnectionFailure
+
+    /** The session would not be encrypted where it must be. Stopped before anything was sent. */
+    data class NotEncrypted(val detail: String?) : ConnectionFailure
+
     data object Cancelled : ConnectionFailure
 
     val recoveryActions: List<RecoveryAction>
@@ -39,8 +60,12 @@ sealed interface ConnectionFailure {
             TimedOut -> listOf(RecoveryAction.RETRY, RecoveryAction.EDIT_CONNECTION)
             is AuthenticationFailed -> listOf(RecoveryAction.EDIT_CREDENTIALS, RecoveryAction.RETRY)
             is PermissionDenied -> listOf(RecoveryAction.EDIT_CREDENTIALS, RecoveryAction.RETRY)
-            is UnsupportedServer -> listOf(RecoveryAction.EDIT_CONNECTION)
+            is UnsupportedServer, is OtherProtocol -> listOf(RecoveryAction.EDIT_CONNECTION)
             is Busy -> listOf(RecoveryAction.RETRY)
+            is ProtocolViolation -> listOf(RecoveryAction.RETRY)
+            ServerNotAuthenticated -> listOf(RecoveryAction.EDIT_CONNECTION)
+            is IdentityUnverifiable -> listOf(RecoveryAction.RETRY, RecoveryAction.EDIT_CONNECTION, RecoveryAction.CONNECT_WITHOUT_VERIFYING)
+            is NotEncrypted -> listOf(RecoveryAction.RETRY, RecoveryAction.EDIT_CONNECTION)
             Cancelled -> emptyList()
         }
 

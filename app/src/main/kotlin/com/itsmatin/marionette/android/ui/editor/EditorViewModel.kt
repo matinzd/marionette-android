@@ -51,7 +51,7 @@ data class EditorUiState(
     val canSave: Boolean get() = !isLoading && isAddressValid && isPortValid
     val hasChanges: Boolean get() = fields != original
 
-    /** A password is saved and the address now differs from the one it was saved for. */
+    /** The address now differs from the one loaded: its password and marks no longer apply. */
     val addressChanged: Boolean
         get() {
             if (isNew) return false
@@ -137,6 +137,8 @@ class EditorViewModel(
      */
     private suspend fun savePassword(state: EditorUiState, computer: Computer): Boolean {
         val fields = state.fields
+        // What the computer proved at its old address says nothing about the new one.
+        if (state.addressChanged) secrets.forget(computer.id)
         if (fields.password.isNotEmpty()) {
             val bytes = fields.password.toByteArray()
             return try {
@@ -148,7 +150,7 @@ class EditorViewModel(
                 bytes.fill(0)
             }
         }
-        if (fields.forgetPassword || state.addressChanged) secrets.forget(computer.id)
+        if (fields.forgetPassword) secrets.forgetPassword(computer.id)
         return true
     }
 }

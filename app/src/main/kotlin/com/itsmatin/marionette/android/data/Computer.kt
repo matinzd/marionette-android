@@ -1,5 +1,6 @@
 package com.itsmatin.marionette.android.data
 
+import com.itsmatin.marionette.android.session.Backend
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -16,6 +17,17 @@ data class Computer(
 ) {
     val displayName: String
         get() = name.trim().ifEmpty { config.host }
+
+    /**
+     * The protocol the computer speaks, as last found out. Computers saved before Apple's protocol
+     * was supported and already connected to were reached over plain VNC, so they count as VNC
+     * servers until a connection shows otherwise.
+     */
+    val backend: Backend
+        get() = config.backend ?: if (lastConnected != null) Backend.VNC else Backend.APPLE
+
+    /** Never connected to: nothing has shown this computer to be a Mac yet. */
+    val isFirstContact: Boolean get() = lastConnected == null
 }
 
 /**
@@ -32,6 +44,8 @@ data class ComputerConfig(
     val mode: ConnectionMode = ConnectionMode.AUTOMATIC,
     val viewOnly: Boolean = false,
     val shareClipboard: Boolean = true,
+    /** What the computer turned out to speak; `null` until a connection found out. */
+    val backend: Backend? = null,
 ) {
     companion object {
         const val DEFAULT_PORT = 5900

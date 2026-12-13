@@ -135,6 +135,7 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                                     viewModel.disconnect()
                                     state.computer?.let { onEdit(it.id) }
                                 }
+                                RecoveryAction.CONNECT_WITHOUT_VERIFYING -> viewModel.connectWithoutVerifying()
                             }
                         },
                         onClose = close,
@@ -266,6 +267,7 @@ private fun FailureCard(
                     RecoveryAction.RETRY -> retryLabel
                     RecoveryAction.EDIT_CONNECTION -> stringResource(R.string.edit_connection)
                     RecoveryAction.EDIT_CREDENTIALS -> stringResource(R.string.edit_credentials)
+                    RecoveryAction.CONNECT_WITHOUT_VERIFYING -> stringResource(R.string.connect_anyway)
                 }
                 if (index == 0) {
                     Button(onClick = { onAction(action) }) { Text(label) }
@@ -385,8 +387,12 @@ private fun failureTitle(failure: ConnectionFailure): String = stringResource(
         ConnectionFailure.TimedOut -> R.string.failure_timed_out_title
         is ConnectionFailure.AuthenticationFailed -> R.string.failure_auth_title
         is ConnectionFailure.PermissionDenied -> R.string.failure_denied_title
-        is ConnectionFailure.UnsupportedServer -> R.string.failure_unsupported_title
+        is ConnectionFailure.UnsupportedServer, is ConnectionFailure.OtherProtocol -> R.string.failure_unsupported_title
         is ConnectionFailure.Busy -> R.string.failure_busy_title
+        is ConnectionFailure.ProtocolViolation -> R.string.ended_protocol_title
+        ConnectionFailure.ServerNotAuthenticated -> R.string.failure_not_authenticated_title
+        is ConnectionFailure.IdentityUnverifiable -> R.string.failure_identity_title
+        is ConnectionFailure.NotEncrypted -> R.string.failure_not_encrypted_title
         ConnectionFailure.Cancelled -> R.string.cancel
     },
 )
@@ -397,8 +403,13 @@ private fun failureMessage(failure: ConnectionFailure, host: String): String = w
     ConnectionFailure.TimedOut -> stringResource(R.string.failure_timed_out)
     is ConnectionFailure.AuthenticationFailed -> failure.detail ?: stringResource(R.string.failure_auth)
     is ConnectionFailure.PermissionDenied -> failure.detail ?: stringResource(R.string.failure_denied)
-    is ConnectionFailure.UnsupportedServer -> failure.detail ?: stringResource(R.string.failure_unsupported)
+    is ConnectionFailure.UnsupportedServer -> withDetail(stringResource(R.string.failure_unsupported), failure.detail)
+    is ConnectionFailure.OtherProtocol -> withDetail(stringResource(R.string.failure_other_protocol), failure.detail)
     is ConnectionFailure.Busy -> failure.detail
+    is ConnectionFailure.ProtocolViolation -> withDetail(stringResource(R.string.ended_protocol), failure.detail)
+    ConnectionFailure.ServerNotAuthenticated -> stringResource(R.string.failure_not_authenticated)
+    is ConnectionFailure.IdentityUnverifiable -> stringResource(R.string.failure_identity, failure.computerName)
+    is ConnectionFailure.NotEncrypted -> withDetail(stringResource(R.string.failure_not_encrypted), failure.detail)
     ConnectionFailure.Cancelled -> ""
 }
 

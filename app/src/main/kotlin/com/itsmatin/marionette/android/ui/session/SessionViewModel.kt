@@ -255,6 +255,9 @@ class SessionViewModel(
         }
     }
 
+    /** Connect Anyway, after a computer that proved its identity before could not. */
+    fun connectWithoutVerifying() = retry()
+
     fun disconnect() {
         reconnectJob?.cancel()
         releaseHeldInput()

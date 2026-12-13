@@ -11,6 +11,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -94,5 +95,23 @@ class SecretStoreTest {
         store.forget("id-1")
         assertNull(store.password(moved))
         assertArrayEquals("keep".toByteArray(), store.password(other))
+    }
+
+    @Test
+    fun marksAreFiledByAddressAndOutliveAPasswordChange() = runTest {
+        val store = testSecrets(folder.root)
+        assertFalse(store.hasMark(computer, SecretStore.Mark.PROVEN_IDENTITY))
+        store.setMark(computer, SecretStore.Mark.PROVEN_IDENTITY)
+        store.savePassword(computer, "pw".toByteArray(), protected = false)
+        assertTrue(store.hasMark(computer, SecretStore.Mark.PROVEN_IDENTITY))
+        assertFalse(store.hasMark(computer, SecretStore.Mark.ENCRYPTED_BEFORE))
+        // Another address of the same computer has proved nothing.
+        assertFalse(store.hasMark(computer.copy(config = computer.config.copy(port = 5901)), SecretStore.Mark.PROVEN_IDENTITY))
+
+        store.forgetPassword(computer.id)
+        assertNull(store.password(computer))
+        assertTrue(store.hasMark(computer, SecretStore.Mark.PROVEN_IDENTITY))
+        store.forget(computer.id)
+        assertFalse(store.hasMark(computer, SecretStore.Mark.PROVEN_IDENTITY))
     }
 }

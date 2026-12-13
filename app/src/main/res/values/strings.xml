@@ -68,15 +68,23 @@
 
     <!-- Connection failures -->
     <string name="failure_unreachable_title">Can’t Reach Computer</string>
-    <string name="failure_unreachable">“%1$s” didn’t respond. Check that it’s awake, on the network, and shares its screen over VNC.</string>
+    <string name="failure_unreachable">“%1$s” didn’t respond. Check that it’s awake, on the network, and has Screen Sharing turned on.</string>
     <string name="failure_timed_out_title">Connection Timed Out</string>
     <string name="failure_timed_out">The computer didn’t answer in time.</string>
     <string name="failure_auth_title">Sign-In Failed</string>
-    <string name="failure_auth">The password is incorrect.</string>
+    <string name="failure_auth">The user name or password is incorrect.</string>
     <string name="failure_denied_title">Not Allowed</string>
     <string name="failure_denied">The computer turned the connection away.</string>
     <string name="failure_unsupported_title">Unsupported Computer</string>
-    <string name="failure_unsupported">The computer offers no sign-in this app can use yet. Turn on VNC password access, or wait for a later version that signs in to Mac accounts.</string>
+    <string name="failure_unsupported">The computer offers no sign-in this app can use. On a Mac, turn on Screen Sharing. On another computer, turn on VNC password access.</string>
+    <string name="failure_other_protocol">The computer isn’t a Mac with Screen Sharing, and it didn’t accept a VNC connection.</string>
+    <string name="failure_not_authenticated_title">Computer’s Identity Not Verified</string>
+    <string name="failure_not_authenticated">The computer accepted the password but could not prove it is the Mac it claims to be. It may not be the computer you meant to reach.</string>
+    <string name="failure_identity_title">Computer’s Identity Can’t Be Checked</string>
+    <string name="failure_identity">“%1$s” proved its identity before, but what answered now can’t. It may not be your computer. Your password wasn’t sent.</string>
+    <string name="failure_not_encrypted_title">Connection Wouldn’t Be Encrypted</string>
+    <string name="failure_not_encrypted">This connection wouldn’t be encrypted, so Marionette stopped before anything was sent.</string>
+    <string name="connect_anyway">Connect Anyway</string>
     <string name="failure_busy_title">Computer Is Busy</string>
     <string name="ended_remote_title">The Remote Computer Ended the Session</string>
     <string name="ended_remote">Someone at the computer ended screen sharing, or it logged out or shut down.</string>
