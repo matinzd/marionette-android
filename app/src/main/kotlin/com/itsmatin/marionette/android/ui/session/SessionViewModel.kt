@@ -338,7 +338,7 @@ class SessionViewModel(
         // Attached first, so that a cancel from here on closes it.
         attach(session)
         reconnectAttempt = 0
-        val fellBack = outcome.fallbacks.isNotEmpty() && own == Backend.APPLE && !session.isEncrypted
+        val fellBack = outcome.fallbacks.isNotEmpty() && !outcome.usesOwnProtocol && !session.isEncrypted
         _uiState.update {
             it.copy(
                 status = SessionStatus.Connected,

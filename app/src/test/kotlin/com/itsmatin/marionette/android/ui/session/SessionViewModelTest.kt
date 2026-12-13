@@ -39,6 +39,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -139,6 +140,28 @@ class SessionViewModelTest {
         assertArrayEquals("mac-password".toByteArray(), password)
         settled(computer)
         assertEquals(Backend.VNC, repository.get(computer.id)?.config?.backend)
+    }
+
+    /**
+     * "This Mac did not accept Apple's encrypted login" is for a Mac on the fallback rung, not for
+     * a server whose first words showed it is not a Mac.
+     */
+    @Test
+    fun theMacFallbackNoticeShowsOnlyForAMac() = runTest {
+        val secrets = testSecrets(folder.root)
+        val server = repository.add("Linux", ComputerConfig(host = "linux.local"))
+        val notMac = session(server, secrets, failing(ConnectionFailure.OtherProtocol("RFB 003.008")))
+        notMac.uiState.first { it.unencryptedWarning != null }
+        notMac.answerUnencrypted(true)
+        assertFalse(notMac.uiState.first { it.status == SessionStatus.Connected }.unencryptedFallback)
+        settled(server)
+
+        val mac = repository.add("Studio", ComputerConfig(host = "studio.local"))
+        val noSrp = session(mac, secrets, failing(ConnectionFailure.UnsupportedServer("no SRP")))
+        noSrp.uiState.first { it.unencryptedWarning != null }
+        noSrp.answerUnencrypted(true)
+        assertTrue(noSrp.uiState.first { it.status == SessionStatus.Connected }.unencryptedFallback)
+        settled(mac)
     }
 
     /** Finding #6: a Mac that proved itself has both marks, and plain VNC never encrypts. */
