@@ -80,7 +80,12 @@ class AppleHandshake(private val input: InputStream, output: OutputStream, priva
         val offeredSecurityTypes: List<Int>,
         /** Present when someone else is using the Mac's display and the viewer asked to choose. */
         val sessionSelect: SessionSelectOffer?,
-    )
+        /** A Mac rather than another server of Apple's protocol (wayshare). */
+        val isMac: Boolean = SecurityType.isMac(offeredSecurityTypes),
+    ) {
+        /** ServerInit lists `SetEncryption`. It travels in clear, so a missing bit proves nothing. */
+        val offersEncryption: Boolean get() = serverInit.acceptedMessages?.contains(ClientMessageType.SET_ENCRYPTION) == true
+    }
 
     class Established(
         val serverInit: ServerInit,
@@ -93,9 +98,8 @@ class AppleHandshake(private val input: InputStream, output: OutputStream, priva
         /** Already past the rekey: the next event it gives is the end of that update. */
         val parser: ServerMessageParser,
         val sender: MessageSender,
-    ) {
-        val isMac: Boolean get() = SecurityType.isMac(offeredSecurityTypes)
-    }
+        val isMac: Boolean = SecurityType.isMac(offeredSecurityTypes),
+    )
 
     private val clear = StreamReader(input)
     private val sender = MessageSender(output)
@@ -129,8 +133,11 @@ class AppleHandshake(private val input: InputStream, output: OutputStream, priva
         if (SecurityType.SRP !in offered) {
             throw ArdException.Unsupported("the server offers no login that proves its identity (offered $offered)")
         }
-        val key = logInWithSrp(username, password)
+        val (key, group) = logInWithSrp(username, password)
         if (clear.u32() != 0L) throw ArdException.AuthenticationFailed()
+        // The offer travels in clear: types 30 and 33 can be stripped on the way. The group cannot,
+        // as the proofs cover it, and only a Mac logs in with the 4096-bit one.
+        val isMac = SecurityType.isMac(offered) || group === SrpLogin.group4096
 
         var flags = ClientInitFlags.SHARED or ClientInitFlags.EXTENDED
         if (config.requestsSessionSelect) flags = flags or ClientInitFlags.SESSION_SELECT
@@ -144,7 +151,7 @@ class AppleHandshake(private val input: InputStream, output: OutputStream, priva
             offer = SessionSelectOffer.parse(clear)
         }
         wrapKey = key
-        return LoggedIn(serverInit, offered, offer).also { loggedIn = it }
+        return LoggedIn(serverInit, offered, offer, isMac).also { loggedIn = it }
     }
 
     /**
@@ -171,10 +178,11 @@ class AppleHandshake(private val input: InputStream, output: OutputStream, priva
         val loggedIn = loggedIn ?: throw ArdException.ProtocolViolation("the connection is not logged in")
         val wrapKey = wrapKey!!
         val serverInit = loggedIn.serverInit
-        val isMac = SecurityType.isMac(loggedIn.offeredSecurityTypes)
-        val offersRecords = serverInit.acceptedMessages?.contains(ClientMessageType.SET_ENCRYPTION) == true
+        val isMac = loggedIn.isMac
+        val offersRecords = loggedIn.offersEncryption
         // A Mac always offers the record layer after a login with a key. One that says otherwise was
         // told to by something between it and this device: ServerInit is not covered by the proof.
+        // (iOS decides "a Mac" by the offered types alone, which travel in clear too.)
         if (!offersRecords && isMac) throw ArdException.NotEncrypted("the Mac says it will not encrypt the session, which a Mac always does")
         if (!offersRecords && config.requiresEncryption) throw ArdException.NotEncrypted("the server will not encrypt the session")
 
@@ -185,7 +193,7 @@ class AppleHandshake(private val input: InputStream, output: OutputStream, priva
         if (config.watchesPasteboard) sender.send(ClientMessage.autoPasteboard(true))
         if (!offersRecords) {
             // wayshare without stream encryption: its choice, and the session says it is not secure.
-            return Established(serverInit, loggedIn.offeredSecurityTypes, false, null, clear, parser, sender)
+            return Established(serverInit, loggedIn.offeredSecurityTypes, false, null, clear, parser, sender, isMac)
         }
         sender.send(ClientMessage.startEncryption())
         // wayshare drops the connection if the switch of its own input overtakes its keys.
@@ -196,7 +204,7 @@ class AppleHandshake(private val input: InputStream, output: OutputStream, priva
         val inputCipher = if (serverInit.acceptedMessages?.contains(ClientMessageType.ENCRYPTED_INPUT_EVENT) == true) InputCipher(keys.key) else null
         return Established(
             serverInit, loggedIn.offeredSecurityTypes, true, inputCipher,
-            StreamReader(RecordInputStream(input, keys)), parser, sender,
+            StreamReader(RecordInputStream(input, keys)), parser, sender, isMac,
         )
     }
 
@@ -204,7 +212,7 @@ class AppleHandshake(private val input: InputStream, output: OutputStream, priva
      * Security type 36. The type byte and message 1 go in one write: screensharingd parses message 1
      * by what arrived with the type byte, and macOS 15.6 loops on "SRP invalid step" otherwise.
      */
-    private fun logInWithSrp(username: String, password: ByteArray): ByteArray {
+    private fun logInWithSrp(username: String, password: ByteArray): Pair<ByteArray, SrpLogin.Group> {
         try {
             sender.send(SrpLogin.firstMessage(username))
             val challenge = SrpLogin.Challenge.parse(clear)
@@ -212,7 +220,7 @@ class AppleHandshake(private val input: InputStream, output: OutputStream, priva
             sender.send(response.message)
             val proof = SrpLogin.parseVerdict(clear) ?: throw ArdException.AuthenticationFailed()
             SrpLogin.verify(proof, response.expectedServerProof)
-            return response.wrapKey
+            return response.wrapKey to response.group
         } catch (_: SrpLogin.LoginException.CredentialTooLong) {
             throw ArdException.CredentialTooLong()
         } catch (error: SrpLogin.LoginException.InvalidParameters) {

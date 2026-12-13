@@ -139,8 +139,12 @@ object SrpLogin {
         override fun hashCode(): Int = salt.contentHashCode()
     }
 
-    /** Message 3, the proof the Mac must answer with, and the key the rekey is wrapped under. */
-    class Response(val message: ByteArray, val expectedServerProof: ByteArray, val wrapKey: ByteArray)
+    /**
+     * Message 3, the proof the Mac must answer with, and the key the rekey is wrapped under.
+     * [group] is bound into both proofs (M1 starts with H(N) xor H(g)), so once the server's proof
+     * checks out, nothing in the middle chose it.
+     */
+    class Response(val message: ByteArray, val expectedServerProof: ByteArray, val wrapKey: ByteArray, val group: Group)
 
     /** The Mac's answer to message 3: its proof, or `null` when it refused (a wrong password). */
     fun parseVerdict(reader: WireReader): ByteArray? {
@@ -200,7 +204,7 @@ object SrpLogin {
         fields.u8(m1.size).bytes(m1)
         utf8(OPTIONS.toByteArray(), fields)
         fields.u8(0)
-        return Response(framed(fields.toByteArray()), m2, Digest.sha256(key).copyOf(16))
+        return Response(framed(fields.toByteArray()), m2, Digest.sha256(key).copyOf(16), group)
     }
 
     /** Checks the Mac's proof in constant time. */

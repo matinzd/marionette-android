@@ -36,6 +36,8 @@ internal class ScriptedMac(
     val sessionSelect: SessionSelectOffer? = null,
     /** How many connections to take, each running the script. */
     val connections: Int = 1,
+    /** A Mac's group; wayshare on Linux uses the 2048-bit one. */
+    val group: SrpLogin.Group = SrpLogin.group4096,
 ) {
     private val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
     val port: Int get() = server.localPort
@@ -46,7 +48,6 @@ internal class ScriptedMac(
 
     lateinit var wrapKey: ByteArray
     lateinit var keys: RecordKeys
-    val group = SrpLogin.group4096
     private lateinit var thread: Thread
 
     fun run(script: ScriptedMac.(Io) -> Unit): ScriptedMac {
@@ -107,7 +108,7 @@ internal class ScriptedMac(
         val b = BigInteger(1, ByteArray(32) { (it + 3).toByte() })
         val publicB = k.multiply(v).add(g.modPow(b, n)).mod(n)
         val options = "mda=SHA-512,replay_detection,conf+int=ChaCha20-Poly1305,kdf=SALTED-SHA512-PBKDF2".toByteArray()
-        val challenge = WireWriter().u8(0).u16(group.length).bytes(group.pad(n)).u16(1).u8(5)
+        val challenge = WireWriter().u8(0).u16(group.length).bytes(group.pad(n)).u16(1).u8(g.toInt())
             .u8(salt.size).bytes(salt).u16(group.length).bytes(group.pad(publicB)).u64(iterations)
             .u16(options.size).bytes(options)
         io.write(SrpLogin.framed(challenge.toByteArray()))
@@ -341,6 +342,54 @@ class AppleSessionTest {
         }
         mac.finish()
         assertEquals("nothing after ClientInit", 0, mac.trailing.get()!!.size)
+    }
+
+    /**
+     * Something in the middle strips types 30 and 33 from the offer and the encryption bit from
+     * ServerInit: both travel in clear. The 4096-bit group is bound into the SRP proofs, so the
+     * login itself shows that a Mac answered, and a Mac always encrypts.
+     */
+    @Test
+    fun aMacWhoseOfferWasStrippedIsStillRefusedWithoutEncryption() {
+        val mac = ScriptedMac(types = listOf(36), accepted = ScriptedMac.APPLE_ACCEPTED - ClientMessageType.SET_ENCRYPTION).run { io ->
+            greet(io)
+            assertTrue(serveSrp(io))
+            serveInit(io)
+        }
+        Client(mac.port).use { client ->
+            val handshake = client.handshake()
+            val loggedIn = handshake.logIn("dev", "secret".toByteArray())
+            assertTrue("the proven group says it is a Mac", loggedIn.isMac)
+            assertFalse(loggedIn.offersEncryption)
+            assertThrows<ArdException.NotEncrypted> { handshake.open() }
+        }
+        mac.finish()
+        assertEquals("nothing after ClientInit", 0, mac.trailing.get()!!.size)
+    }
+
+    /** wayshare logs in with the 2048-bit group and may not encrypt: its choice, which the rung asks about. */
+    @Test
+    fun aServerThatIsNotAMacMayOpenWithoutEncryption() {
+        val wayshare = ScriptedMac(
+            types = listOf(36),
+            accepted = ScriptedMac.APPLE_ACCEPTED - ClientMessageType.SET_ENCRYPTION,
+            group = SrpLogin.group2048,
+        ).run { io ->
+            greet(io)
+            assertTrue(serveSrp(io))
+            serveInit(io)
+            io.reader.take(66 + 4)
+        }
+        Client(wayshare.port).use { client ->
+            val handshake = client.handshake(AppleHandshake.Config(watchesPasteboard = false))
+            val loggedIn = handshake.logIn("dev", "secret".toByteArray())
+            assertFalse(loggedIn.isMac)
+            assertFalse(loggedIn.offersEncryption)
+            val established = handshake.open()
+            assertFalse(established.isEncrypted)
+            assertFalse(established.isMac)
+        }
+        wayshare.finish()
     }
 
     @Test
