@@ -127,5 +127,7 @@ class VncRemote(host: String, port: Int, password: ByteArray?) : RemoteConnectio
 
     override fun selectDisplay(id: Long?) = Unit
 
+    override fun setSuspended(suspended: Boolean) = connection.setSuspended(suspended)
+
     override fun close() = connection.close()
 }

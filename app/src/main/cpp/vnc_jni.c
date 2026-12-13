@@ -188,14 +188,17 @@ static void on_update(rfbClient *client, int x, int y, int w, int h) {
     if (y + h > s->dirty_bottom) s->dirty_bottom = y + h;
 }
 
-/* The update is complete: copy the changed area into the Bitmap, opaque, and tell Kotlin. The
-   framebuffer is R, G, B, X in memory (LibVNCClient's default 32-bit format on a little-endian
-   CPU), which is the Bitmap's RGBA_8888 apart from the alpha byte. */
+/* The update is complete: copy the changed area into the Bitmap, opaque, and tell Kotlin when a
+   pixel changed. An update that changes nothing (the answer to a one-pixel probe, most often)
+   does not make Kotlin copy the whole screen. The framebuffer is R, G, B, X in memory
+   (LibVNCClient's default 32-bit format on a little-endian CPU), which is the Bitmap's RGBA_8888
+   apart from the alpha byte. */
 static void on_finished(rfbClient *client) {
     session *s = session_of(client);
     JNIEnv *env = s->env;
     AndroidBitmapInfo info;
     void *pixels = NULL;
+    int changed = 0;
     if (!s->bitmap || !s->framebuffer || s->dirty_right <= s->dirty_left) return;
     if (AndroidBitmap_getInfo(env, s->bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS) return;
     int left = s->dirty_left < 0 ? 0 : s->dirty_left;
@@ -208,11 +211,18 @@ static void on_finished(rfbClient *client) {
         for (int row = top; row < bottom; row++) {
             const uint32_t *from = (const uint32_t *)s->framebuffer + (size_t)row * (size_t)client->width + left;
             uint32_t *to = (uint32_t *)((uint8_t *)pixels + (size_t)row * info.stride) + left;
-            for (int column = 0; column < right - left; column++) to[column] = from[column] | 0xff000000u;
+            for (int column = 0; column < right - left; column++) {
+                uint32_t pixel = from[column] | 0xff000000u;
+                if (to[column] != pixel) {
+                    to[column] = pixel;
+                    changed = 1;
+                }
+            }
         }
         AndroidBitmap_unlockPixels(env, s->bitmap);
     }
     s->dirty_left = s->dirty_top = s->dirty_right = s->dirty_bottom = 0;
+    if (!changed) return;
     (*env)->CallVoidMethod(env, s->owner, on_frame);
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }

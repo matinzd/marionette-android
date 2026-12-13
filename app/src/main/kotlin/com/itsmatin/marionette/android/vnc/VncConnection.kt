@@ -86,6 +86,9 @@ class VncConnection(
     val roundTripMillis: Int? get() = probe?.roundTripMillis
 
     @Volatile private var closed = false
+
+    /** The app is in the background: no probes, so nothing is measured there (docs/UX.md item 16). */
+    @Volatile private var suspended = false
     @Volatile private var socket: Socket? = null
     private var thread: Thread? = null
 
@@ -96,6 +99,10 @@ class VncConnection(
 
     fun send(input: RemoteInput) {
         if (!closed) inputs.add(input)
+    }
+
+    fun setSuspended(suspended: Boolean) {
+        this.suspended = suspended
     }
 
     /** Ends the session, or stops the attempt. The listener hears `UserInitiated` or `Cancelled`. */
@@ -177,7 +184,7 @@ class VncConnection(
                 1 -> if (client.process()) probe.heard(System.nanoTime()) else return ended()
                 // Only after a wait found nothing: a message already queued is not the answer,
                 // and would be timed as a round trip of 0 ms.
-                0 -> if (probe.due(System.nanoTime()) && !client.requestPixel()) return ended()
+                0 -> if (!suspended && probe.due(System.nanoTime()) && !client.requestPixel()) return ended()
             }
         }
         return DisconnectReason.UserInitiated
