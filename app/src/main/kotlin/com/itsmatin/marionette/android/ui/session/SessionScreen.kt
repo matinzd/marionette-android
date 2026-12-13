@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentPaste
@@ -164,6 +166,9 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
         Box(
             Modifier
                 .fillMaxSize()
+                // Clear of the system bars, the cutout and the keyboard: what is typed stays in view,
+                // and the edges are not under the status bar or the gesture bar.
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 // TalkBack cannot read a picture of a desktop; it can at least say what it is.
                 .semantics { contentDescription = screenLabel }
                 .onSizeChanged { viewModel.layout(it.width.toFloat(), it.height.toFloat()) }
