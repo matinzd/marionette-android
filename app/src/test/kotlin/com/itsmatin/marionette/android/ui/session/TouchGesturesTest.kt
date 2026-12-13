@@ -6,7 +6,9 @@ import com.itsmatin.marionette.android.data.inMemoryDatabase
 import com.itsmatin.marionette.android.data.testRepository
 import com.itsmatin.marionette.android.input.ViewPoint
 import com.itsmatin.marionette.android.ui.MainDispatcherRule
+import com.itsmatin.marionette.android.vnc.PointerButtons
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -76,6 +78,42 @@ class TouchGesturesTest {
         assertNotNull(gesture.fling)
         val speed = gesture.fling!!
         assertTrue("speed ${speed.x}", hypot(speed.x, speed.y) <= 8000f * 1.01f)
+        viewModel.disconnect()
+    }
+
+    /** Finding #2: the system took the touch (an edge swipe, a rotation): nothing is clicked. */
+    @Test
+    fun aCancelledGestureClicksNothing() = runTest {
+        val remote = RecordingRemote()
+        val viewModel = connectedSession(repository, folder.root, remote)
+        val at = Offset(300f, 300f)
+
+        gestures(viewModel).apply { down(Touch(0, at, true), 0); cancel() }
+        gestures(viewModel).apply { down(Touch(0, at, true), 0); longPress(); cancel() }
+        gestures(viewModel).apply {
+            down(Touch(0, at, true), 0)
+            event(listOf(Touch(0, at, true), Touch(1, at + Offset(100f, 0f), true)), 10)
+            cancel()
+        }
+        advanceTimeBy(SessionViewModel.DOUBLE_TAP_MS * 2)
+        assertTrue("no button went down: ${remote.pointer}", remote.pointer.all { it.buttons == 0 })
+        viewModel.disconnect()
+    }
+
+    /** Finding #2: a drag the system cancelled lets go of the button, without a right click. */
+    @Test
+    fun aCancelledDragLetsGoOfTheButton() = runTest {
+        val remote = RecordingRemote()
+        val viewModel = connectedSession(repository, folder.root, remote)
+        gestures(viewModel).apply {
+            down(Touch(0, Offset(300f, 300f), true), 0)
+            longPress()
+            event(listOf(Touch(0, Offset(400f, 300f), true)), 600)
+            assertEquals(PointerButtons.LEFT, remote.pointer.last().buttons)
+            cancel()
+        }
+        assertEquals(0, remote.pointer.last().buttons)
+        assertTrue(remote.pointer.none { it.buttons == PointerButtons.RIGHT })
         viewModel.disconnect()
     }
 }

@@ -87,23 +87,33 @@ fun Modifier.remoteGestures(viewModel: SessionViewModel, onLongPress: () -> Unit
                 onLongPress,
             )
             gesture.down(Touch(first.id.value, first.position, true), first.uptimeMillis)
-            while (true) {
-                val event: PointerEvent? = if (gesture.waitsForLongPress) {
-                    val remaining = longPress - (currentEvent.changes.first().uptimeMillis - first.uptimeMillis)
-                    withTimeoutOrNull(remaining.coerceAtLeast(1)) { awaitPointerEvent() }
-                } else {
-                    awaitPointerEvent()
+            var ended = false
+            try {
+                while (true) {
+                    val event: PointerEvent? = if (gesture.waitsForLongPress) {
+                        val remaining = longPress - (currentEvent.changes.first().uptimeMillis - first.uptimeMillis)
+                        withTimeoutOrNull(remaining.coerceAtLeast(1)) { awaitPointerEvent() }
+                    } else {
+                        awaitPointerEvent()
+                    }
+                    if (event == null) {
+                        gesture.longPress()
+                        continue
+                    }
+                    // A cancelled stream (the system took the touch, for an edge swipe say) arrives as
+                    // every finger lifted and already consumed. It is not a tap or the end of a drag.
+                    if (event.changes.none { it.pressed } && event.changes.any { it.isConsumed }) break
+                    event.changes.forEach { it.consume() }
+                    val touches = event.changes.map { Touch(it.id.value, it.position, it.pressed) }
+                    if (gesture.event(touches, event.changes.first().uptimeMillis)) {
+                        ended = true
+                        gesture.fling?.let { speed -> flinging = launch { fling(viewModel, speed) } }
+                        break
+                    }
                 }
-                if (event == null) {
-                    gesture.longPress()
-                    continue
-                }
-                event.changes.forEach { it.consume() }
-                val touches = event.changes.map { Touch(it.id.value, it.position, it.pressed) }
-                if (gesture.event(touches, event.changes.first().uptimeMillis)) {
-                    gesture.fling?.let { speed -> flinging = launch { fling(viewModel, speed) } }
-                    break
-                }
+            } finally {
+                // Also when the screen goes mid-gesture (a rotation): no button stays down on the server.
+                if (!ended) gesture.cancel()
             }
         }
     }

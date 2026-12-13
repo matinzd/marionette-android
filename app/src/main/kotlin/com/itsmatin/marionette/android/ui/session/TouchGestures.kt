@@ -63,6 +63,12 @@ class TouchGestures(
         viewModel.gesture { longPress(last.view()) }
     }
 
+    /** The system took the touch away (Android's ACTION_CANCEL, or the screen went away). */
+    fun cancel() {
+        // Nothing is clicked and nothing carries on; a held button is let go where it is.
+        if (phase == GesturePhase.ZOOMING) viewModel.zoomEnded() else viewModel.gesture { cancel() }
+    }
+
     /** A pointer event; true when the last finger lifted and the gesture is over. */
     fun event(touches: List<Touch>, time: Long): Boolean {
         val pressed = touches.filter { it.pressed }
