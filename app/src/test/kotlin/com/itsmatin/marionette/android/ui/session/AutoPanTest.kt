@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -70,6 +71,51 @@ class AutoPanTest {
         assertFalse(gesture.autoPans)
         gesture.event(listOf(Touch(0, Offset(1270f, 400f), false)), 9000)
         assertEquals(0, remote.pointer.last().buttons)
+        viewModel.disconnect()
+    }
+
+    @Test
+    fun liftingTheDraggingFingerEndsTheDragWhileAnotherFingerRests() = runTest {
+        val remote = RecordingRemote()
+        val viewModel = connectedSession(repository, folder.root, remote)
+        viewModel.zoom(2f, ViewPoint(0f, 0f), ViewPoint(0f, 0f))
+        val gesture = gestures(viewModel)
+        gesture.down(Touch(0, Offset(600f, 400f), true), 0)
+        gesture.longPress()
+        gesture.event(listOf(Touch(0, Offset(1270f, 400f), true)), 600)
+        assertTrue(gesture.autoPans)
+        // A thumb brushes the screen, then the dragging finger lifts to drop.
+        gesture.event(listOf(Touch(0, Offset(1270f, 400f), true), Touch(1, Offset(100f, 700f), true)), 700)
+        assertFalse(gesture.event(listOf(Touch(0, Offset(1270f, 400f), false), Touch(1, Offset(100f, 700f), true)), 800))
+        assertFalse(gesture.autoPans)
+        assertFalse(gesture.tick(0.05f))
+        assertNull(viewModel.display.value.loupe)
+        assertEquals(0, remote.pointer.last().buttons)
+        // The thumb moving and lifting sends nothing more.
+        val sent = remote.pointer.size
+        gesture.event(listOf(Touch(1, Offset(300f, 600f), true)), 900)
+        assertTrue(gesture.event(listOf(Touch(1, Offset(300f, 600f), false)), 1000))
+        assertEquals(sent, remote.pointer.size)
+        viewModel.disconnect()
+    }
+
+    @Test
+    fun liftingTheLongPressFingerRightClicksOnceWhileAnotherFingerRests() = runTest {
+        val remote = RecordingRemote()
+        val viewModel = connectedSession(repository, folder.root, remote)
+        val gesture = gestures(viewModel)
+        gesture.down(Touch(0, Offset(600f, 400f), true), 0)
+        gesture.longPress()
+        val before = remote.pointer.size
+        gesture.event(listOf(Touch(0, Offset(600f, 400f), true), Touch(1, Offset(100f, 700f), true)), 700)
+        gesture.event(listOf(Touch(0, Offset(600f, 400f), false), Touch(1, Offset(100f, 700f), true)), 800)
+        assertNull(viewModel.display.value.loupe)
+        val clicked = remote.pointer.drop(before)
+        assertTrue("a right click: $clicked", clicked.any { it.buttons == PointerButtons.RIGHT })
+        assertEquals(0, remote.pointer.last().buttons)
+        val sent = remote.pointer.size
+        assertTrue(gesture.event(listOf(Touch(1, Offset(100f, 700f), false)), 1000))
+        assertEquals(sent, remote.pointer.size)
         viewModel.disconnect()
     }
 

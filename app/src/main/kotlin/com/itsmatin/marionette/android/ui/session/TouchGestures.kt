@@ -15,7 +15,12 @@ import kotlin.math.hypot
 /** One finger in a pointer event: [pressed] is false once it lifted. */
 data class Touch(val id: Long, val position: Offset, val pressed: Boolean)
 
-private enum class GesturePhase { PENDING, MOVING, LONG_PRESSED, TWO_PENDING, SCROLLING, ZOOMING }
+private enum class GesturePhase {
+    PENDING, MOVING, LONG_PRESSED, TWO_PENDING, SCROLLING, ZOOMING,
+
+    /** The finger that made the gesture lifted while another rests: nothing more until all lift. */
+    ENDED,
+}
 
 /**
  * Recognises one gesture, from the first finger down to the last finger up, and turns it into
@@ -112,6 +117,7 @@ class TouchGestures(
                     if (twoTap && time - twoStartTime < TWO_FINGER_TAP_MS) viewModel.twoFingerTap(twoLast.view(), doubleTapSlop)
                 GesturePhase.SCROLLING -> viewModel.gesture { scrollEnded(); PointerMapper.Output(emptyList()) }
                 GesturePhase.ZOOMING -> viewModel.zoomEnded()
+                GesturePhase.ENDED -> Unit
             }
             return true
         }
@@ -125,8 +131,18 @@ class TouchGestures(
             return false
         }
         when (phase) {
+            GesturePhase.ENDED -> Unit
             GesturePhase.PENDING, GesturePhase.MOVING, GesturePhase.LONG_PRESSED -> {
-                val finger = pressed.firstOrNull { it.id == firstId } ?: return false
+                val finger = pressed.firstOrNull { it.id == firstId }
+                if (finger == null) {
+                    // The finger lifted while another (a brushed thumb) rests: the drag or the
+                    // right click ends now, and the loupe and the edge auto-pan with it.
+                    viewModel.loupe(null)
+                    if (phase != GesturePhase.PENDING) viewModel.gesture { release() }
+                    dragging = false
+                    phase = GesturePhase.ENDED
+                    return false
+                }
                 val position = finger.position
                 // A resting finger always jitters: a long press becomes a drag only past the slop.
                 val beyondSlop = (position - firstPosition).getDistance() > slop
