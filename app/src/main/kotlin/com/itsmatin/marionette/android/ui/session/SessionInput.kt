@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -46,6 +48,7 @@ import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -369,8 +372,15 @@ fun SignInDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (!request.fromFallbackRung) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = remember, onCheckedChange = { remember = it })
+                    // One target: TalkBack reads the label with the state, and the label toggles too.
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(remember, role = Role.Checkbox, onValueChange = { remember = it })
+                            .heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = remember, onCheckedChange = null)
                         Text(stringResource(R.string.remember_password))
                     }
                 }
