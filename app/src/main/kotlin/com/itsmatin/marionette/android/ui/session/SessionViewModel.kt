@@ -104,6 +104,8 @@ data class SessionUiState(
     val unencryptedWarning: UnencryptedReason? = null,
     /** "Remember Password" was asked for, but the Keystore would not save it. */
     val passwordNotSaved: Boolean = false,
+    /** The system bars are hidden while connected. */
+    val fullScreen: Boolean = true,
 ) {
     val acceptsInput: Boolean get() = status == SessionStatus.Connected && computer?.config?.viewOnly != true
 }
@@ -187,7 +189,7 @@ class SessionViewModel(
             mapper.pointerSpeed = preferences.pointerSpeed
             mapper.mode = preferences.inputMode
             mapper.viewport = mapper.viewport.copy(mode = preferences.zoomMode)
-            _uiState.update { it.copy(inputMode = preferences.inputMode) }
+            _uiState.update { it.copy(inputMode = preferences.inputMode, fullScreen = preferences.fullScreen) }
             known.username = computer.config.username
             _uiState.update { it.copy(computer = computer, status = SessionStatus.Connecting) }
             if (computer.isDemo) connect() else loadPasswordAndConnect()
@@ -626,6 +628,11 @@ class SessionViewModel(
         mapper.viewport = mapper.viewport.withMode(mode)
         _uiState.update { it.copy(viewport = mapper.viewport) }
         viewModelScope.launch { choices.setZoomMode(mode) }
+    }
+
+    fun setFullScreen(on: Boolean) {
+        _uiState.update { it.copy(fullScreen = on) }
+        viewModelScope.launch { choices.setFullScreen(on) }
     }
 
     fun setInputMode(mode: InputMode) {

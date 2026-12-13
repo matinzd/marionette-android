@@ -80,6 +80,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -146,6 +148,16 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     // A person watching or typing on a hardware keyboard does not touch the screen.
     val view = LocalView.current
     val connected = state.status == SessionStatus.Connected
+    // Full screen only while the remote screen shows: prompts and failures keep the bars.
+    val immersive = state.fullScreen && (connected || state.status is SessionStatus.Reconnecting)
+    DisposableEffect(activity, immersive) {
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        if (immersive) {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose { if (immersive) controller?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
     DisposableEffect(view, connected) {
         view.keepScreenOn = connected
         onDispose { view.keepScreenOn = false }
@@ -474,6 +486,8 @@ private fun ControlStrip(
                     onZoom = viewModel::setZoomMode,
                     displays = state.displays,
                     onDisplay = viewModel::selectDisplay,
+                    fullScreen = state.fullScreen,
+                    onFullScreen = viewModel::setFullScreen,
                     onDisconnect = onDisconnect,
                 )
             }
@@ -533,6 +547,8 @@ private fun MoreMenu(
     onZoom: (ZoomMode) -> Unit,
     displays: DisplayLayout?,
     onDisplay: (Long?) -> Unit,
+    fullScreen: Boolean,
+    onFullScreen: (Boolean) -> Unit,
     onDisconnect: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -544,6 +560,8 @@ private fun MoreMenu(
             for (mode in listOf(ZoomMode.FIT, ZoomMode.FILL, ZoomMode.ACTUAL_SIZE)) {
                 DisplayItem(stringResource(zoomModeName(mode)), zoomMode == mode) { open = false; onZoom(mode) }
             }
+            HorizontalDivider()
+            DisplayItem(stringResource(R.string.full_screen), fullScreen) { open = false; onFullScreen(!fullScreen) }
             if (displays != null) {
                 HorizontalDivider()
                 DisplayItem(stringResource(R.string.all_displays), displays.currentScreen == null) { open = false; onDisplay(null) }

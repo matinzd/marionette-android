@@ -41,6 +41,11 @@ data class AppPreferences(
     val clipboardMode: ClipboardMode = ClipboardMode.WHEN_YOU_PASTE,
     /** How a session sizes the remote screen; a free zoom is not kept. */
     val zoomMode: ZoomMode = ZoomMode.FIT,
+    /**
+     * A connected session hides the system bars (a swipe from an edge shows them for a moment).
+     * On by default here, unlike iOS: on a phone held sideways the bars take a tenth of the height.
+     */
+    val fullScreen: Boolean = true,
 ) {
     companion object {
         val POINTER_SPEED_RANGE = 0.5f..2f
@@ -52,8 +57,12 @@ data class AppPreferences(
 interface SessionChoices {
     suspend fun setZoomMode(mode: ZoomMode)
 
+    suspend fun setFullScreen(on: Boolean)
+
     object None : SessionChoices {
         override suspend fun setZoomMode(mode: ZoomMode) = Unit
+
+        override suspend fun setFullScreen(on: Boolean) = Unit
     }
 }
 
@@ -75,12 +84,17 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) : Ses
         dataStore.edit { if (mode == ZoomMode.FREE) it.remove(ZOOM_MODE) else it[ZOOM_MODE] = mode.raw }
     }
 
+    override suspend fun setFullScreen(on: Boolean) {
+        dataStore.edit { it[FULL_SCREEN] = on }
+    }
+
     companion object {
         val INPUT_MODE = stringPreferencesKey("session.inputMode")
         val NATURAL_SCROLLING = booleanPreferencesKey("input.naturalScrolling")
         val POINTER_SPEED = floatPreferencesKey("input.pointerSpeed")
         val CLIPBOARD_MODE = stringPreferencesKey("clipboard.mode")
         val ZOOM_MODE = stringPreferencesKey("session.zoomMode")
+        val FULL_SCREEN = booleanPreferencesKey("session.fullScreen")
 
         /** Missing or unknown values fall back to the defaults; a speed out of range is clamped. */
         fun read(stored: Preferences): AppPreferences {
@@ -91,6 +105,7 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) : Ses
                 pointerSpeed = stored[POINTER_SPEED]?.takeIf { it.isFinite() }?.let(::clampSpeed) ?: defaults.pointerSpeed,
                 clipboardMode = ClipboardMode.of(stored[CLIPBOARD_MODE]),
                 zoomMode = ZoomMode.of(stored[ZOOM_MODE]),
+                fullScreen = stored[FULL_SCREEN] ?: defaults.fullScreen,
             )
         }
 
