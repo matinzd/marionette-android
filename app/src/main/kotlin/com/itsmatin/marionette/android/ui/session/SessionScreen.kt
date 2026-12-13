@@ -338,6 +338,9 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                 }
             }
         }
+        if (showsRemote) {
+            ZoomChip(viewModel.display, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 16.dp))
+        }
         if (showsRemote && !keyboardUp) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                 DockedControls(state, controlsEdge, viewModel, onKeyboard = toggleKeyboard, onDisconnect = close)

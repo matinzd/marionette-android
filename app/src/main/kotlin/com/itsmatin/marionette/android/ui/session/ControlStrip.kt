@@ -1,7 +1,10 @@
 package com.itsmatin.marionette.android.ui.session
 
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +59,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
@@ -69,6 +74,8 @@ import com.itsmatin.marionette.android.input.InputMode
 import com.itsmatin.marionette.android.input.Shortcut
 import com.itsmatin.marionette.android.input.ZoomMode
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.StateFlow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** Room the docked strip takes from the remote screen: a 48dp button, the pill's padding and a margin. */
 val STRIP_RESERVE = 72.dp
@@ -335,6 +342,44 @@ private fun MoreMenu(
         }
     }
 }
+
+/**
+ * The zoom as a share of actual size, shown for a moment whenever it changes, with the mode's name
+ * when it is one. Reads the live display itself, so only this chip recomposes during a pinch.
+ */
+@Composable
+fun ZoomChip(display: StateFlow<SessionDisplay>, modifier: Modifier) {
+    val viewport = display.collectAsStateWithLifecycle().value.viewport ?: return
+    val percent = (viewport.scale * 100).roundToInt()
+    var shown by remember { mutableStateOf(false) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(percent, viewport.mode) {
+        // Not when the session opens: only a change the person made.
+        if (first) {
+            first = false
+            return@LaunchedEffect
+        }
+        shown = true
+        kotlinx.coroutines.delay(ZOOM_CHIP_MS)
+        shown = false
+    }
+    AnimatedVisibility(shown, modifier, enter = fadeIn(), exit = fadeOut()) {
+        Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.inverseSurface) {
+            val label = if (viewport.mode == ZoomMode.FREE) {
+                stringResource(R.string.zoom_percent, percent)
+            } else {
+                stringResource(R.string.zoom_mode_percent, stringResource(zoomModeName(viewport.mode)), percent)
+            }
+            Text(
+                label,
+                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+}
+
+private const val ZOOM_CHIP_MS = 1_200L
 
 private fun zoomModeName(mode: ZoomMode) = when (mode) {
     ZoomMode.FIT, ZoomMode.FREE -> R.string.scale_to_fit
