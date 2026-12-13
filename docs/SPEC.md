@@ -246,6 +246,19 @@ Key facts for the port:
 - One Gradle module `app`, and one pure-Kotlin JVM module `protocol` (RFB/ARD messages, crypto,
   decoders, no Android imports) so protocol code runs in fast JVM unit tests with the reference
   fixtures. Nothing more until it is needed.
+  *Status: the module split is deferred. Apple's protocol lives in `app`, package `ard`, with no
+  Android imports, so its tests already run on the JVM without Robolectric. Moving it to a
+  `protocol` module later is a file move.*
+- **The Apple rung and LibVNCClient (decided).** The Apple rung is written entirely in Kotlin
+  (`ard` for the protocol, `session/AppleConnection.kt` for the socket, threads and Bitmap):
+  version line, SRP login (type 36), session select, prelude, record layer, Standard mode,
+  layouts, cursors and input. LibVNCClient is only the plain VNC rung. A split where Kotlin does
+  the login and then hands a decrypted socket pair to LibVNCClient does not work: after the login
+  the stream carries Apple's own messages (layouts `0x451`, cursors `0x450`, rekey `0x44f`, status
+  `0x14`, pasteboard `0x1f`), and LibVNCClient stops at the first message type it does not know.
+  The iOS app makes the same split (`AppleScreenSharing` does not use LibVNCClient). The two rungs
+  meet in `session/RemoteConnection.kt`: one interface for the screen, and `ConnectionLadder`
+  (ported from `ConnectionLadder.swift`) decides which rung runs and when it may step down.
 - State: one ViewModel per screen (`LibraryViewModel`, `EditorViewModel`, `SessionViewModel`,
   `SettingsViewModel`), each exposing a single `StateFlow<UiState>`. One-shot events (prompts) as a
   `StateFlow<Prompt?>` the screen answers.
@@ -279,6 +292,9 @@ Key facts for the port:
 3. Apple Screen Sharing, Standard mode: SRP login, session select (both commands), prelude and record
    layer, `0x10` input, zlib Full quality, layouts `0x451`, `SetDisplay` to pick a display, cursor
    shapes, heartbeat and 15 s timeout, input hold after login.
+   *Status: done except Apple's pasteboard (`0x1f`/`0x20`): on a Mac session, Paste types the
+   text. DH (type 30) and VNC password (type 2) on the Apple rung are not ported; a Mac without
+   SRP falls to the plain VNC rung, which asks for its VNC password.*
 4. Plain VNC for servers that are not Macs: RFB 3.8, security None and VNC password, Raw / CopyRect /
    ZRLE / Tight-or-zlib (pick the smallest set that covers TigerVNC and the Linux test VMs).
 5. Connection ladder rules that keep security: non-Mac version line goes to VNC; SRP server-proof

@@ -29,10 +29,13 @@ submodule moves to another version, check `rfbconfig.h` again; the build stops u
 | TLS | None (`tls_none.c`) | See below. |
 | JPEG (Tight encoding) | None for now | Tight is off. Zlib and ZRLE still work. |
 
-Apple Screen Sharing logins (SRP, type 36) and its encrypted record layer do **not** go through
-LibVNCClient. As in the iOS app (its `ARDCrypto` package does not use OpenSSL), they are written in
-Kotlin on `javax.crypto` and `java.math.BigInteger` (see `docs/SPEC.md`, sections 5 and 7).
-LibVNCClient is only the plain-VNC rung of the connection ladder.
+Apple Screen Sharing does **not** go through LibVNCClient: not the login (SRP, type 36), not the
+encrypted record layer, and not the session after it. As in the iOS app (its `ARDCrypto` package
+does not use OpenSSL), all of it is Kotlin on `javax.crypto` and `java.math.BigInteger`, in the
+package `ard`. LibVNCClient is only the plain VNC rung of the connection ladder. Handing a
+logged-in, decrypted stream to LibVNCClient would not work: a Mac then sends its own message types
+(layouts, cursors, rekeys, status), and LibVNCClient ends the session at the first one it does not
+know. See `docs/SPEC.md`, section 7.
 
 What the built-in crypto cannot do (its MD5, AES and Diffie-Hellman functions fail on purpose):
 
