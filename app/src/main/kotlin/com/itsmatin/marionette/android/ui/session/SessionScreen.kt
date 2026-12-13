@@ -56,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -187,7 +188,8 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                 .remoteGestures(viewModel),
         ) {
             if (viewport != null) {
-                Canvas(Modifier.fillMaxSize()) {
+                // Clipped: a zoomed picture stays in its box, off the bars and the controls.
+                Canvas(Modifier.fillMaxSize().clipToBounds()) {
                     val current = frame.value ?: return@Canvas
                     drawImage(
                         current.bitmap.asImageBitmap(),

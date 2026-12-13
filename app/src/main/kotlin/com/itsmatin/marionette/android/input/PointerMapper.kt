@@ -131,9 +131,14 @@ class PointerMapper(var viewport: Viewport) {
         scrollY = 0f
     }
 
-    /** A pinch: zooms the local view only. */
-    fun zoom(factor: Float, focus: ViewPoint) {
-        viewport = viewport.zoomedBy(factor, focus)
+    /** A pinch step: zooms the local view only about [focus], then follows the fingers by [pan]. */
+    fun zoom(factor: Float, focus: ViewPoint, pan: ViewPoint = ViewPoint(0f, 0f)) {
+        viewport = viewport.zoomedBy(factor, focus).pannedBy(pan)
+    }
+
+    /** The pinch ended: a zoom close to fitted snaps to it. */
+    fun zoomEnded() {
+        viewport = viewport.snapped()
     }
 
     /** Lets go of every button, for example when the session screen loses the gesture. */

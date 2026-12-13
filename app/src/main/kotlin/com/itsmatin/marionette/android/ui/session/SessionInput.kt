@@ -63,11 +63,11 @@ import com.itsmatin.marionette.android.input.KeyCode
 import com.itsmatin.marionette.android.input.Modifier as KeyModifier
 import com.itsmatin.marionette.android.input.ModifierLatch
 import com.itsmatin.marionette.android.input.PointerMapper
+import com.itsmatin.marionette.android.input.TwoFingerIntent
 import com.itsmatin.marionette.android.input.ViewPoint
 import com.itsmatin.marionette.android.session.SessionChoice
 import com.itsmatin.marionette.android.session.SessionChoiceRequest
 import com.itsmatin.marionette.android.session.UnencryptedReason
-import kotlin.math.abs
 import kotlin.math.hypot
 
 private enum class GesturePhase { PENDING, MOVING, LONG_PRESSED, TWO_PENDING, SCROLLING, ZOOMING }
@@ -112,7 +112,7 @@ fun Modifier.remoteGestures(viewModel: SessionViewModel): Modifier = pointerInpu
                             viewModel.gesture { twoFingerTap(twoLast.view()) }
                         }
                     GesturePhase.SCROLLING -> viewModel.gesture { scrollEnded(); PointerMapper.Output(emptyList()) }
-                    GesturePhase.ZOOMING -> Unit
+                    GesturePhase.ZOOMING -> viewModel.zoomEnded()
                 }
                 break
             }
@@ -148,19 +148,31 @@ fun Modifier.remoteGestures(viewModel: SessionViewModel): Modifier = pointerInpu
                     val points = pressed.map { it.position }
                     val center = centroid(points)
                     val spread = span(points, center)
-                    if (phase == GesturePhase.TWO_PENDING) {
-                        phase = when {
-                            spanStart > 0f && abs(spread / spanStart - 1f) > PINCH_THRESHOLD -> GesturePhase.ZOOMING
-                            (center - twoStart).getDistance() > slop -> GesturePhase.SCROLLING
-                            else -> GesturePhase.TWO_PENDING
-                        }
+                    val before = phase
+                    val intent = when (phase) {
+                        GesturePhase.SCROLLING -> TwoFingerIntent.SCROLL
+                        GesturePhase.ZOOMING -> TwoFingerIntent.ZOOM
+                        else -> TwoFingerIntent.UNDECIDED
+                    }.next(spanStart, spread, (center - twoStart).getDistance(), slop)
+                    phase = when (intent) {
+                        TwoFingerIntent.UNDECIDED -> GesturePhase.TWO_PENDING
+                        TwoFingerIntent.SCROLL -> GesturePhase.SCROLLING
+                        TwoFingerIntent.ZOOM -> GesturePhase.ZOOMING
+                    }
+                    if (before == GesturePhase.SCROLLING && phase == GesturePhase.ZOOMING) {
+                        viewModel.gesture { scrollEnded(); PointerMapper.Output(emptyList()) }
                     }
                     when (phase) {
                         GesturePhase.SCROLLING -> {
                             val delta = center - twoLast
                             viewModel.gesture { scroll(center.view(), delta.view()) }
                         }
-                        GesturePhase.ZOOMING -> if (spanLast > 0f) viewModel.zoom(spread / spanLast, center.x, center.y)
+                        GesturePhase.ZOOMING -> {
+                            // From where the fingers landed on the first step, so the picture stays under them.
+                            val from = if (before == GesturePhase.TWO_PENDING) twoStart else twoLast
+                            val fromSpread = if (before == GesturePhase.TWO_PENDING) spanStart else spanLast
+                            if (fromSpread > 0f) viewModel.zoom(spread / fromSpread, from.view(), (center - from).view())
+                        }
                         else -> Unit
                     }
                     twoLast = center
@@ -172,7 +184,6 @@ fun Modifier.remoteGestures(viewModel: SessionViewModel): Modifier = pointerInpu
 }
 
 private const val TWO_FINGER_TAP_MS = 300L
-private const val PINCH_THRESHOLD = 0.15f
 
 private fun Offset.view() = ViewPoint(x, y)
 

@@ -126,4 +126,19 @@ class PointerMapperTest {
         assertEquals(Viewport.MAX_ZOOM, viewport.zoomedBy(100f, focus).zoom)
         assertEquals(2f, viewport.actualSizeZoom)
     }
+
+    @Test
+    fun aPinchFollowsTheFingersAndSnapsBackToFit() {
+        val mapper = mapper()
+        val focus = ViewPoint(250f, 250f)
+        val under = mapper.viewport.toRemote(focus)
+        mapper.zoom(3f, focus, ViewPoint(20f, 10f))
+        // The framebuffer point under the fingers moved with them.
+        assertEquals(under, mapper.viewport.toRemote(ViewPoint(270f, 260f)))
+
+        mapper.zoom(1.04f / 3f, focus)
+        mapper.zoomEnded()
+        assertEquals(1f, mapper.viewport.zoom)
+        assertEquals(ViewPoint(0f, 125f), mapper.viewport.offset)
+    }
 }

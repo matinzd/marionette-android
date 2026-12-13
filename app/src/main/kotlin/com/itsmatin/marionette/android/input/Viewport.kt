@@ -74,6 +74,9 @@ data class Viewport(
         return if (dx == 0f && dy == 0f) this else pannedBy(ViewPoint(dx, dy))
     }
 
+    /** A zoom within [SNAP] of fitted becomes fitted, so a pinch back out lands exactly on it. */
+    fun snapped(): Viewport = if (zoom != 1f && zoom < 1f + SNAP) zoomedTo(1f) else this
+
     /** Centred along an axis where the framebuffer is smaller than the view; no gaps elsewhere. */
     private fun clamped(): Viewport {
         fun axis(offset: Float, content: Float, view: Float) =
@@ -83,5 +86,8 @@ data class Viewport(
 
     companion object {
         const val MAX_ZOOM = 4f
+
+        /** How close to a zoom stop a pinch must end to snap to it, as a share of the zoom. */
+        const val SNAP = 0.06f
     }
 }

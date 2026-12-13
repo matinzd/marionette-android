@@ -28,6 +28,7 @@ import com.itsmatin.marionette.android.input.ModifierStyle
 import com.itsmatin.marionette.android.input.PointerMapper
 import com.itsmatin.marionette.android.input.RemotePoint
 import com.itsmatin.marionette.android.input.Shortcut
+import com.itsmatin.marionette.android.input.ViewPoint
 import com.itsmatin.marionette.android.input.Viewport
 import com.itsmatin.marionette.android.session.AppleRung
 import com.itsmatin.marionette.android.session.Backend
@@ -602,8 +603,13 @@ class SessionViewModel(
     }
 
     /** A pinch: local zoom only, allowed in view-only sessions too. */
-    fun zoom(factor: Float, focusX: Float, focusY: Float) {
-        mapper.zoom(factor, com.itsmatin.marionette.android.input.ViewPoint(focusX, focusY))
+    fun zoom(factor: Float, focus: ViewPoint, pan: ViewPoint) {
+        mapper.zoom(factor, focus, pan)
+        _uiState.update { it.copy(viewport = mapper.viewport) }
+    }
+
+    fun zoomEnded() {
+        mapper.zoomEnded()
         _uiState.update { it.copy(viewport = mapper.viewport) }
     }
 
