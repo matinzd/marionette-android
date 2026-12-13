@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentPaste
@@ -443,10 +445,16 @@ private fun Notice(title: String, message: String, onDismiss: () -> Unit) {
 
 /** Shown on the first session until put away: the gestures that are not obvious. */
 @Composable
-private fun GestureHints(onDismiss: () -> Unit) = BoxCard {
-    // Takes the touches on it, so reading it does not click the computer under it.
+private fun GestureHints(onDismiss: () -> Unit) = BoxCard(Modifier.safeDrawingPadding()) {
+    // Back puts the card away rather than closing the session under it.
+    BackHandler(onBack = onDismiss)
+    // Takes the touches on it, so reading it does not click the computer under it. Scrolls on a
+    // short landscape screen or with a large font, so "Got It" can always be reached.
     Column(
-        Modifier.pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }.padding(24.dp),
+        Modifier
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(stringResource(R.string.hints_title), style = MaterialTheme.typography.titleLarge)
@@ -466,8 +474,8 @@ private fun GestureHints(onDismiss: () -> Unit) = BoxCard {
 }
 
 @Composable
-private fun BoxCard(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+private fun BoxCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Card(Modifier.widthIn(max = 420.dp)) { content() }
     }
 }
