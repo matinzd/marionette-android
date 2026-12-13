@@ -137,7 +137,7 @@ object ConnectionLadder {
                     if (requiresServerAuthentication &&
                         (failure is ConnectionFailure.UnsupportedServer || failure is ConnectionFailure.OtherProtocol)
                     ) {
-                        throw ConnectionException(ConnectionFailure.IdentityUnverifiable(computerName))
+                        throw ConnectionException(ConnectionFailure.IdentityUnverifiable(computerName, requiresEncryption))
                     }
                     throw ConnectionException(explanation(failure, step, own, fallbacks))
                 }

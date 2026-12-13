@@ -322,6 +322,13 @@ Key facts for the port:
      forged version line could collect a DES response to crack offline. After the first session
      the computer is no longer first contact: either the person agreed before, or the marks
      below rule the ladder. Changing a computer's address makes it first contact again.*
+   - *"Connect Anyway" is not offered when the computer's sessions were encrypted before. Every
+     Mac session is encrypted, so a Mac that proved its identity has both marks, and Connect
+     Anyway (which lifts only the identity check) could only reach plain VNC and then stop with
+     "not encrypted". Lifting the encryption mark too would quietly weaken security, so the
+     failure instead says the computer will not be reached without encryption, and to delete it
+     and add it again if it really changed. This matches the iOS comment on `requiresEncryption`
+     ("no way around this but adding the computer again"); iOS still shows the button.*
 6. Prompts: sign in with "Remember Password", choose how to connect, console user declined.
 7. Input: Touch mode and Trackpad mode (tap, double tap, long press = right click / drag, two-finger
    scroll as `0x17` kind 11 with phases and momentum, pinch to zoom the local viewport), Scale to Fit

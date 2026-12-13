@@ -105,6 +105,7 @@
     <string name="failure_not_authenticated">The computer accepted the password but could not prove it is the Mac it claims to be. It may not be the computer you meant to reach.</string>
     <string name="failure_identity_title">Computer’s Identity Can’t Be Checked</string>
     <string name="failure_identity">“%1$s” proved its identity before, but what answered now can’t. It may not be your computer. Your password wasn’t sent.</string>
+    <string name="failure_identity_encrypted">“%1$s” proved its identity before, but what answered now can’t. It may not be your computer. Your password wasn’t sent. Its sessions were encrypted before, so Marionette won’t connect to it without encryption. If the computer really changed, delete it and add it again.</string>
     <string name="failure_not_encrypted_title">Connection Wouldn’t Be Encrypted</string>
     <string name="failure_not_encrypted">This connection wouldn’t be encrypted, so Marionette stopped before anything was sent.</string>
     <string name="connect_anyway">Connect Anyway</string>

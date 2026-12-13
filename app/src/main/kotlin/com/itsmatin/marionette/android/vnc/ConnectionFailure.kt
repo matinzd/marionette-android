@@ -57,10 +57,11 @@ sealed interface ConnectionFailure {
     data object ServerNotAuthenticated : ConnectionFailure
 
     /**
-     * The computer proved its identity before, and what answered now cannot. Nothing was sent;
-     * the person may go ahead without the check.
+     * The computer proved its identity before, and what answered now cannot. Nothing was sent.
+     * The person may go ahead without the check, unless its sessions were also encrypted
+     * ([encryptedBefore]): nothing but the Apple rung encrypts, so there is no way ahead in clear.
      */
-    data class IdentityUnverifiable(val computerName: String) : ConnectionFailure
+    data class IdentityUnverifiable(val computerName: String, val encryptedBefore: Boolean = false) : ConnectionFailure
 
     /** The session would not be encrypted where it must be. Stopped before anything was sent. */
     data class NotEncrypted(val detail: String?) : ConnectionFailure
@@ -77,7 +78,11 @@ sealed interface ConnectionFailure {
             is Busy -> listOf(RecoveryAction.RETRY)
             is ProtocolViolation -> listOf(RecoveryAction.RETRY)
             ServerNotAuthenticated -> listOf(RecoveryAction.EDIT_CONNECTION)
-            is IdentityUnverifiable -> listOf(RecoveryAction.RETRY, RecoveryAction.EDIT_CONNECTION, RecoveryAction.CONNECT_WITHOUT_VERIFYING)
+            is IdentityUnverifiable -> if (encryptedBefore) {
+                listOf(RecoveryAction.RETRY, RecoveryAction.EDIT_CONNECTION)
+            } else {
+                listOf(RecoveryAction.RETRY, RecoveryAction.EDIT_CONNECTION, RecoveryAction.CONNECT_WITHOUT_VERIFYING)
+            }
             is NotEncrypted -> listOf(RecoveryAction.RETRY, RecoveryAction.EDIT_CONNECTION)
             Cancelled -> emptyList()
         }

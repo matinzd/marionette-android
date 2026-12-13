@@ -188,6 +188,7 @@ class ConnectionLadderTest {
         assertEquals(Backend.APPLE, ConnectionLadder.detectedBackend(macOutcome, Backend.VNC, isFirstContact = false))
     }
 
+    /** A computer that proved itself without encrypting (wayshare without encryption): Connect Anyway can work. */
     @Test
     fun aMacThatProvedItsIdentityIsNotTakenForAnythingWeaker() = runTest {
         for (impostor in listOf(ConnectionFailure.UnsupportedServer("no SRP"), ConnectionFailure.OtherProtocol("RFB 003.008"))) {
@@ -200,6 +201,20 @@ class ConnectionLadderTest {
         }
         // Connect Anyway: the same ladder without the requirement.
         assertEquals(Backend.VNC, Rungs(failing(ConnectionFailure.UnsupportedServer(null))).connect().backend)
+    }
+
+    /**
+     * Finding #6: every Mac session is encrypted, so a Mac that proved itself has both marks.
+     * Connect Anyway would only meet "not encrypted" on plain VNC, so it is not offered.
+     */
+    @Test
+    fun aMacThatAlsoEncryptedBeforeOffersNoWayAroundTheCheck() = runTest {
+        val rungs = Rungs(failing(ConnectionFailure.UnsupportedServer("no SRP")))
+        val failure = rungs.failure(requiresServerAuthentication = true, requiresEncryption = true)
+        assertTrue(failure is ConnectionFailure.IdentityUnverifiable)
+        assertFalse(RecoveryAction.CONNECT_WITHOUT_VERIFYING in failure.recoveryActions)
+        assertTrue(RecoveryAction.EDIT_CONNECTION in failure.recoveryActions)
+        assertEquals(listOf(Backend.APPLE), rungs.asked.map { it.first })
     }
 
     @Test

@@ -21,6 +21,7 @@ import com.itsmatin.marionette.android.ui.MainDispatcherRule
 import com.itsmatin.marionette.android.vnc.ConnectionFailure
 import com.itsmatin.marionette.android.vnc.DisconnectReason
 import com.itsmatin.marionette.android.vnc.Frame
+import com.itsmatin.marionette.android.vnc.RecoveryAction
 import com.itsmatin.marionette.android.vnc.RemoteInput
 import com.itsmatin.marionette.android.vnc.ServerInfo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -116,5 +117,22 @@ class SessionViewModelTest {
         assertTrue(request.isOwn)
         assertArrayEquals("mac-password".toByteArray(), password)
         assertEquals(Backend.VNC, repository.get(computer.id)?.config?.backend)
+    }
+
+    /** Finding #6: a Mac that proved itself has both marks, and plain VNC never encrypts. */
+    @Test
+    fun aMacThatEncryptedBeforeIsNotOfferedConnectAnyway() = runTest {
+        val secrets = testSecrets(folder.root)
+        val added = repository.add("Studio", ComputerConfig(host = "studio.local", username = "dev", backend = Backend.APPLE))
+        repository.markConnected(added.id, "apple")
+        val computer = repository.get(added.id)!!
+        secrets.setMark(computer, SecretStore.Mark.PROVEN_IDENTITY)
+        secrets.setMark(computer, SecretStore.Mark.ENCRYPTED_BEFORE)
+
+        val viewModel = session(computer, secrets, failing(ConnectionFailure.UnsupportedServer("no SRP")))
+        val failed = viewModel.uiState.first { it.status is SessionStatus.Failed }.status as SessionStatus.Failed
+        assertEquals(ConnectionFailure.IdentityUnverifiable("Studio", encryptedBefore = true), failed.failure)
+        assertTrue(RecoveryAction.CONNECT_WITHOUT_VERIFYING !in failed.failure.recoveryActions)
+        assertEquals("plain VNC never ran", listOf(Backend.APPLE), asked.map { it.first })
     }
 }

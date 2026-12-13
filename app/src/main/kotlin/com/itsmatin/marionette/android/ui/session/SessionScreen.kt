@@ -518,7 +518,11 @@ private fun failureMessage(failure: ConnectionFailure, host: String): String = w
     is ConnectionFailure.Busy -> failure.detail
     is ConnectionFailure.ProtocolViolation -> withDetail(stringResource(R.string.ended_protocol), failure.detail)
     ConnectionFailure.ServerNotAuthenticated -> stringResource(R.string.failure_not_authenticated)
-    is ConnectionFailure.IdentityUnverifiable -> stringResource(R.string.failure_identity, failure.computerName)
+    is ConnectionFailure.IdentityUnverifiable -> if (failure.encryptedBefore) {
+        stringResource(R.string.failure_identity_encrypted, failure.computerName)
+    } else {
+        stringResource(R.string.failure_identity, failure.computerName)
+    }
     is ConnectionFailure.NotEncrypted -> withDetail(stringResource(R.string.failure_not_encrypted), failure.detail)
     ConnectionFailure.Cancelled -> ""
 }
