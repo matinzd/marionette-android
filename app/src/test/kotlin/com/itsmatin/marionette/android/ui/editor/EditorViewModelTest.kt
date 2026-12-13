@@ -6,6 +6,7 @@ import com.itsmatin.marionette.android.data.ConnectionMode
 import com.itsmatin.marionette.android.data.FakeCipher
 import com.itsmatin.marionette.android.data.SecretCipher
 import com.itsmatin.marionette.android.data.SecretStore
+import com.itsmatin.marionette.android.session.Backend
 import com.itsmatin.marionette.android.data.inMemoryDatabase
 import com.itsmatin.marionette.android.data.testRepository
 import com.itsmatin.marionette.android.ui.MainDispatcherRule
@@ -139,9 +140,15 @@ class EditorViewModelTest {
         assertEquals("", loaded.fields.password)
     }
 
+    /**
+     * Finding #12: what a session found out about the old address (that it is a Mac, that it was
+     * reached) says nothing about the new one, so it is first contact again.
+     */
     @Test
     fun changingTheAddressForgetsTheSavedPassword() = runTest {
-        val original = repository.add("Mini", ComputerConfig(host = "mini.local"))
+        val added = repository.add("Mini", ComputerConfig(host = "mini.local", backend = Backend.APPLE))
+        repository.markConnected(added.id, "apple")
+        val original = repository.get(added.id)!!
         secrets.savePassword(original, "pw".toByteArray(), protected = false)
 
         val viewModel = EditorViewModel(repository, secrets, computerId = original.id)
@@ -154,6 +161,9 @@ class EditorViewModelTest {
         val moved = repository.get(original.id)!!
         assertNull(secrets.password(moved))
         assertEquals(SecretStore.Status.NONE, secrets.status(original))
+        assertTrue(moved.isFirstContact)
+        assertNull(moved.lastMode)
+        assertNull(moved.config.backend)
     }
 
     /** Finding #9: the Keystore throws IllegalStateException when the screen lock went away; the editor says so. */

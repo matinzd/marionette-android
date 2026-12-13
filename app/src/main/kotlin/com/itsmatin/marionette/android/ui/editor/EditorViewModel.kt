@@ -77,6 +77,7 @@ class EditorViewModel(
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
 
     private var loaded: Computer? = null
+    private var saving = false
 
     init {
         if (computerId != null) {
@@ -117,18 +118,33 @@ class EditorViewModel(
 
     fun save() {
         val state = _uiState.value
-        if (!state.canSave) return
+        // A second tap while the first save runs would add the new computer twice.
+        if (!state.canSave || saving) return
+        saving = true
         viewModelScope.launch {
-            val fields = state.fields
-            val existing = loaded
-            val computer = if (existing == null) {
-                // Kept, so a second Save after a failed password save updates rather than adds.
-                repository.add(fields.name.trim(), fields.toConfig(ComputerConfig())).also { loaded = it }
-            } else {
-                existing.copy(name = fields.name.trim(), config = fields.toConfig(existing.config)).also { repository.update(it) }
+            try {
+                val fields = state.fields
+                val existing = loaded
+                val computer = if (existing == null) {
+                    // Kept, so a second Save after a failed password save updates rather than adds.
+                    repository.add(fields.name.trim(), fields.toConfig(ComputerConfig())).also { loaded = it }
+                } else if (state.addressChanged) {
+                    // What sessions found out at the old address (a Mac, reached before) says nothing
+                    // about the new one: it is first contact again.
+                    existing.copy(
+                        name = fields.name.trim(),
+                        lastConnected = null,
+                        lastMode = null,
+                        config = fields.toConfig(existing.config).copy(backend = null),
+                    ).also { repository.update(it) }
+                } else {
+                    existing.copy(name = fields.name.trim(), config = fields.toConfig(existing.config)).also { repository.update(it) }
+                }
+                val saved = savePassword(state, computer)
+                _uiState.update { if (saved) it.copy(isDone = true) else it.copy(passwordFailed = true) }
+            } finally {
+                saving = false
             }
-            val saved = savePassword(state, computer)
-            _uiState.update { if (saved) it.copy(isDone = true) else it.copy(passwordFailed = true) }
         }
     }
 
