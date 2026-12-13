@@ -9,11 +9,13 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -45,15 +47,21 @@ object LocalNetwork {
 
 /** The permission as a screen sees it. [isGranted] is checked again whenever the screen resumes. */
 @Stable
-class LocalNetworkPermissionState internal constructor(granted: Boolean) {
+class LocalNetworkPermissionState internal constructor(granted: Boolean, private val asked: MutableState<Boolean>) {
     internal var launch: () -> Unit = {}
 
     var isGranted by mutableStateOf(granted)
         internal set
 
-    /** The system has answered at least once in this screen's life. */
-    var wasAsked by mutableStateOf(false)
-        internal set
+    /**
+     * The system has answered at least once in this screen's life, which goes on while another
+     * screen is on top of it.
+     */
+    var wasAsked: Boolean
+        get() = asked.value
+        internal set(value) {
+            asked.value = value
+        }
 
     fun request() = launch()
 }
@@ -62,7 +70,8 @@ class LocalNetworkPermissionState internal constructor(granted: Boolean) {
 @Composable
 fun rememberLocalNetworkPermission(onResult: (Boolean) -> Unit = {}): LocalNetworkPermissionState {
     val context = LocalContext.current
-    val state = remember { LocalNetworkPermissionState(LocalNetwork.isGranted(context)) }
+    val asked = rememberSaveable { mutableStateOf(false) }
+    val state = remember { LocalNetworkPermissionState(LocalNetwork.isGranted(context), asked) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         state.isGranted = granted
         state.wasAsked = true
