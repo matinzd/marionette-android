@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,9 +54,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -71,6 +77,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itsmatin.marionette.android.R
 import com.itsmatin.marionette.android.ard.DisplayLayout
+import com.itsmatin.marionette.android.input.HardwareKeys
 import com.itsmatin.marionette.android.input.InputMode
 import com.itsmatin.marionette.android.input.Shortcut
 import com.itsmatin.marionette.android.ui.DeviceUnlock
@@ -148,12 +155,30 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
             }
         }
         val screenLabel = stringResource(R.string.remote_screen, state.computer?.displayName.orEmpty())
+        // A hardware keyboard types into the remote screen whenever the system keyboard is not up,
+        // so the screen holds the focus then.
+        val screenFocus = remember { FocusRequester() }
+        LaunchedEffect(connected, keyboardWanted) {
+            if (connected && !keyboardWanted) screenFocus.requestFocus()
+        }
         Box(
             Modifier
                 .fillMaxSize()
                 // TalkBack cannot read a picture of a desktop; it can at least say what it is.
                 .semantics { contentDescription = screenLabel }
                 .onSizeChanged { viewModel.layout(it.width.toFloat(), it.height.toFloat()) }
+                .focusRequester(screenFocus)
+                .onKeyEvent { event ->
+                    val native = event.nativeKeyEvent
+                    val action = HardwareKeys.translate(
+                        native.keyCode, native.unicodeChar,
+                        ctrl = native.isCtrlPressed, alt = native.isAltPressed, meta = native.isMetaPressed, shift = native.isShiftPressed,
+                    ) ?: return@onKeyEvent false
+                    // Down sends the stroke; the matching up is only taken, so the system does not act on it.
+                    if (event.type == KeyEventType.KeyDown) viewModel.hardwareKey(action)
+                    true
+                }
+                .focusable()
                 .remoteGestures(viewModel),
         ) {
             if (viewport != null) {

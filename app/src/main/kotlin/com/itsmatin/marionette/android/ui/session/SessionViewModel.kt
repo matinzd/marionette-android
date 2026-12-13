@@ -18,6 +18,7 @@ import com.itsmatin.marionette.android.data.SecretStore
 import com.itsmatin.marionette.android.data.ThumbnailStore
 import com.itsmatin.marionette.android.data.isKeystoreRefusal
 import com.itsmatin.marionette.android.demo.DemoConnection
+import com.itsmatin.marionette.android.input.HardwareKeys
 import com.itsmatin.marionette.android.input.InputMode
 import com.itsmatin.marionette.android.input.KeyCode
 import com.itsmatin.marionette.android.input.KeyTranslator
@@ -630,6 +631,27 @@ class SessionViewModel(
         if (!_uiState.value.acceptsInput) return
         send(translator.stroke(key, _uiState.value.modifiers.active))
         consumeOneShots()
+    }
+
+    /**
+     * A key from a hardware keyboard. Its own modifiers are pressed around the stroke, on top of
+     * any latched in the key bar.
+     */
+    fun hardwareKey(action: HardwareKeys.Action) {
+        if (!_uiState.value.acceptsInput) return
+        when (action) {
+            is HardwareKeys.Action.Text -> typeText(action.text)
+            is HardwareKeys.Action.Stroke -> {
+                val latched = _uiState.value.modifiers.active
+                val extra = Modifier.pressOrder.filter { it in action.modifiers && it !in latched }.mapNotNull { it.keysym(style) }
+                send(
+                    extra.map { RemoteInput.Key(it, true) } +
+                        translator.stroke(action.key, latched + action.modifiers) +
+                        extra.reversed().map { RemoteInput.Key(it, false) },
+                )
+                consumeOneShots()
+            }
+        }
     }
 
     /** Text from the system keyboard. */
