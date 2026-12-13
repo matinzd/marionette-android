@@ -121,12 +121,16 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onForeground() }
     // The link is measured only while the session shows: a silence in the background is not the link's.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) {
+    LaunchedEffect(lifecycle, viewModel) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             viewModel.startLinkSampling()
-            while (true) {
-                delay(LINK_SAMPLE_MS)
-                viewModel.sampleLink()
+            try {
+                while (true) {
+                    delay(LINK_SAMPLE_MS)
+                    viewModel.sampleLink()
+                }
+            } finally {
+                viewModel.stopLinkSampling()
             }
         }
     }

@@ -525,6 +525,8 @@ class SessionViewModel(
     /** Sampling of the link starts again; until now, it was stopped. */
     fun startLinkSampling(now: Long = System.nanoTime()) = linkMeter.start(now)
 
+    fun stopLinkSampling(now: Long = System.nanoTime()) = linkMeter.stop(now)
+
     /** Called about once a second while the session shows. */
     fun sampleLink(now: Long = System.nanoTime()) {
         val session = connection

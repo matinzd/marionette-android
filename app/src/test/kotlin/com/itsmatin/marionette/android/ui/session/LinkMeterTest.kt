@@ -74,6 +74,32 @@ class LinkMeterTest {
     }
 
     @Test
+    fun aBriefStopLikeARotationKeepsTheSilence() {
+        val meter = LinkMeter()
+        meter.start(0)
+        assertFalse(meter.sample(5 * s, 1, 0, 18, true).weak)
+        // The activity is made again: sampling stops and starts a moment later.
+        meter.stop(5 * s)
+        meter.start(5 * s + s / 5)
+        assertTrue(meter.sample(7 * s, 1, 0, 18, true).weak)
+        // A real stay in the background still does not count.
+        meter.stop(8 * s)
+        meter.start(60 * s)
+        assertFalse(meter.sample(61 * s, 1, 0, 18, true).weak)
+    }
+
+    @Test
+    fun aWeakLinkShowsNoOldRoundTrip() {
+        val meter = LinkMeter()
+        meter.start(0)
+        assertEquals(18, meter.sample(s, 1, s, 18, true).roundTripMillis)
+        // Nothing for 10 s: the 18 ms measured before says nothing about the link now.
+        val stats = meter.sample(11 * s, 1, s, 18, true)
+        assertTrue(stats.weak)
+        assertNull(stats.roundTripMillis)
+    }
+
+    @Test
     fun aConnectionThatWatchesNothingIsNeverWeak() {
         val meter = LinkMeter()
         meter.start(0)

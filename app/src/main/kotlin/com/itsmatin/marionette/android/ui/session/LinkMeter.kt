@@ -4,7 +4,7 @@ package com.itsmatin.marionette.android.ui.session
 data class LinkStats(
     /** Screen updates in the last second; `null` before two samples. */
     val updatesPerSecond: Int? = null,
-    /** The last measured round trip; `null` until one is measured, or when the protocol has none. */
+    /** The last measured round trip; `null` until one is measured, while the link is weak, or when the protocol has none. */
     val roundTripMillis: Int? = null,
     val measuresRoundTrip: Boolean = false,
     /** Whole seconds since the computer last sent anything, once that is too long; `null` while all is well. */
@@ -21,11 +21,24 @@ class LinkMeter {
     private var startedAt = 0L
     private var lastCount: Long? = null
     private var lastAt = 0L
+    private var stoppedAt: Long? = null
 
-    /** Sampling starts again (a new session, or the app back in front): old counts and silences do not count. */
+    /**
+     * Sampling starts again (a new session, or the app back in front): old counts and silences do
+     * not count. After a brief stop, such as a rotation making the activity again, they still do,
+     * so a rotation does not hide a weak link for another 6 s.
+     */
     fun start(now: Long) {
+        val brief = stoppedAt?.let { now - it < BRIEF_STOP_NANOS } ?: false
+        stoppedAt = null
+        if (brief) return
         startedAt = now
         lastCount = null
+    }
+
+    /** Sampling stops (the app goes to the background, or its activity is made again). */
+    fun stop(now: Long) {
+        stoppedAt = now
     }
 
     fun sample(now: Long, screenUpdates: Long, heardAt: Long?, roundTripMillis: Int?, measuresRoundTrip: Boolean): LinkStats {
@@ -40,11 +53,13 @@ class LinkMeter {
         lastAt = now
         // A silence while sampling was stopped (the app in the background) is not the link's.
         val silence = heardAt?.let { now - maxOf(it, startedAt) }
+        val silentSeconds = silence?.takeIf { it >= WEAK_AFTER_NANOS }?.let { (it / 1_000_000_000).toInt() }
         return LinkStats(
             updatesPerSecond = updates,
-            roundTripMillis = roundTripMillis,
+            // A round trip measured before a silence says nothing about the link now.
+            roundTripMillis = roundTripMillis.takeIf { silentSeconds == null },
             measuresRoundTrip = measuresRoundTrip,
-            silentSeconds = silence?.takeIf { it >= WEAK_AFTER_NANOS }?.let { (it / 1_000_000_000).toInt() },
+            silentSeconds = silentSeconds,
         )
     }
 
@@ -54,5 +69,8 @@ class LinkMeter {
          * probe sent after 1 s of quiet: this long a silence is not a healthy link.
          */
         const val WEAK_AFTER_NANOS = 6_000_000_000L
+
+        /** Longer than an activity takes to be made again after a rotation or a fold. */
+        const val BRIEF_STOP_NANOS = 2_000_000_000L
     }
 }

@@ -172,10 +172,12 @@ class VncConnection(
                 val input = inputs.poll() ?: break
                 if (!send(client, input)) return ended()
             }
-            if (probe.due(System.nanoTime()) && !client.requestPixel()) return ended()
             when (client.waitForData(WAIT_MS)) {
                 -1 -> return ended()
                 1 -> if (client.process()) probe.heard(System.nanoTime()) else return ended()
+                // Only after a wait found nothing: a message already queued is not the answer,
+                // and would be timed as a round trip of 0 ms.
+                0 -> if (probe.due(System.nanoTime()) && !client.requestPixel()) return ended()
             }
         }
         return DisconnectReason.UserInitiated
