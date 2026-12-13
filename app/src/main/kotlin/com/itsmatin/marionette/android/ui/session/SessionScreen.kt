@@ -97,7 +97,8 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     val localNetwork = rememberLocalNetworkPermission { granted ->
         if (granted && viewModel.uiState.value.status is SessionStatus.Failed) viewModel.retry()
     }
-    LaunchedEffect(Unit) { if (!localNetwork.isGranted) localNetwork.request() }
+    val isDemo = state.computer?.isDemo
+    LaunchedEffect(isDemo) { if (isDemo == false && !localNetwork.isGranted) localNetwork.request() }
     val unlockTitle = stringResource(R.string.unlock_title)
     LaunchedEffect(state.needsUnlock) {
         if (state.needsUnlock) DeviceUnlock.request(context, unlockTitle, viewModel::unlocked)

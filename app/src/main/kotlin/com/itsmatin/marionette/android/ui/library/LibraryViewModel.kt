@@ -90,6 +90,11 @@ class LibraryViewModel(
         }
     }
 
+    /** Adds the demo computer (address "demo"); [then] gets its id. */
+    fun addDemo(then: (String) -> Unit = {}) {
+        viewModelScope.launch { then(repository.add(DEMO_NAME, ComputerConfig(host = Computer.DEMO_HOST)).id) }
+    }
+
     /** Starts looking for machines, if not looking already. Needs local network access. */
     fun startDiscovery() {
         val discovery = discovery ?: return
@@ -128,6 +133,8 @@ class LibraryViewModel(
     }
 
     companion object {
+        const val DEMO_NAME = "Demo"
+
         /** Saved and found machines are matched by host name or address, ignoring case. */
         internal fun state(computers: List<Computer>, found: List<DiscoveredComputer>, status: DiscoveryStatus): LibraryUiState {
             val foundHosts = found.map { it.host.lowercase() }.toSet()

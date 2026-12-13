@@ -28,6 +28,13 @@ data class Computer(
 
     /** Never connected to: nothing has shown this computer to be a Mac yet. */
     val isFirstContact: Boolean get() = lastConnected == null
+
+    /** The address "demo" opens the built-in demo computer, as in the iOS app. */
+    val isDemo: Boolean get() = config.host.trim().equals(DEMO_HOST, ignoreCase = true)
+
+    companion object {
+        const val DEMO_HOST = "demo"
+    }
 }
 
 /**

@@ -15,6 +15,7 @@ import com.itsmatin.marionette.android.data.ComputerConfig
 import com.itsmatin.marionette.android.data.ComputerRepository
 import com.itsmatin.marionette.android.data.SecretStore
 import com.itsmatin.marionette.android.data.ThumbnailStore
+import com.itsmatin.marionette.android.demo.DemoConnection
 import com.itsmatin.marionette.android.input.InputMode
 import com.itsmatin.marionette.android.input.KeyCode
 import com.itsmatin.marionette.android.input.KeyTranslator
@@ -170,7 +171,7 @@ class SessionViewModel(
             _uiState.update { it.copy(inputMode = preferences.inputMode) }
             known.username = computer.config.username
             _uiState.update { it.copy(computer = computer, status = SessionStatus.Connecting) }
-            loadPasswordAndConnect()
+            if (computer.isDemo) connect() else loadPasswordAndConnect()
         }
     }
 
@@ -212,6 +213,10 @@ class SessionViewModel(
 
     private fun connect() {
         val computer = _uiState.value.computer ?: return
+        if (computer.isDemo) {
+            connectDemo()
+            return
+        }
         closeConnection()
         connectJob?.cancel()
         promptCancelled = false
@@ -243,6 +248,16 @@ class SessionViewModel(
                 _uiState.update { it.copy(credentialPrompt = null, sessionChoice = null, waitingFor = null) }
             }
             connected(computer, own, outcome)
+        }
+    }
+
+    /** The demo needs no ladder, password or network, and leaves nothing behind in the library. */
+    private fun connectDemo() {
+        closeConnection()
+        val session = DemoConnection()
+        attach(session)
+        _uiState.update {
+            it.copy(status = SessionStatus.Connected, info = session.info, isEncrypted = true, unencryptedFallback = false)
         }
     }
 
@@ -482,6 +497,7 @@ class SessionViewModel(
 
     /** The last frame becomes the library's picture of the computer, as in the iOS app. */
     private fun captureThumbnail() {
+        if (_uiState.value.computer?.isDemo != false) return
         val frame = _frame.value?.bitmap ?: return
         val reduced = try {
             ThumbnailStore.reduce(frame)

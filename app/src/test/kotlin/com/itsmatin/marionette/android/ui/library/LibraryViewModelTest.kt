@@ -95,4 +95,14 @@ class LibraryViewModelTest {
         store.version.first { it == 1L }
         assertFalse(store.file("id-1").exists())
     }
+
+    @Test
+    fun theDemoIsAddedAsTheAddressDemo() = runTest {
+        val viewModel = LibraryViewModel(repository)
+        var added: String? = null
+        viewModel.addDemo { added = it }
+        val demo = viewModel.uiState.first { it.computers.isNotEmpty() }.computers.single()
+        assertEquals(demo.id, added)
+        assertTrue(demo.isDemo)
+    }
 }

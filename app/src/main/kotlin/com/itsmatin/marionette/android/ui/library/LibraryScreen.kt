@@ -121,6 +121,7 @@ fun LibraryScreen(
         onConnectDiscovered = { viewModel.add(it, then = onConnect) },
         onAllowLocalNetwork = localNetwork::request,
         onOpenSettings = { LocalNetwork.openAppSettings(context) },
+        onTryDemo = { viewModel.addDemo(then = onConnect) },
     )
 }
 
@@ -138,6 +139,7 @@ internal fun LibraryScreen(
     onConnectDiscovered: (DiscoveredComputer) -> Unit = {},
     onAllowLocalNetwork: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onTryDemo: () -> Unit = {},
 ) {
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var helpTopic by rememberSaveable { mutableStateOf<HelpTopic?>(null) }
@@ -180,7 +182,7 @@ internal fun LibraryScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.computers.isEmpty() && state.discovered.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { EmptyLibrary(onAdd = onAdd, onHelp = showHelp) }
+                item(span = { GridItemSpan(maxLineSpan) }) { EmptyLibrary(onAdd = onAdd, onHelp = showHelp, onTryDemo = onTryDemo) }
             }
             items(state.computers, key = { it.id }) { computer ->
                 ComputerCard(
@@ -231,7 +233,7 @@ internal fun LibraryScreen(
 }
 
 @Composable
-private fun EmptyLibrary(onAdd: () -> Unit, onHelp: () -> Unit) {
+private fun EmptyLibrary(onAdd: () -> Unit, onHelp: () -> Unit, onTryDemo: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -247,6 +249,7 @@ private fun EmptyLibrary(onAdd: () -> Unit, onHelp: () -> Unit) {
         )
         Button(onClick = onAdd) { Text(stringResource(R.string.add_computer)) }
         TextButton(onClick = onHelp) { Text(stringResource(R.string.help_screen_sharing_title)) }
+        TextButton(onClick = onTryDemo) { Text(stringResource(R.string.try_demo)) }
     }
 }
 
