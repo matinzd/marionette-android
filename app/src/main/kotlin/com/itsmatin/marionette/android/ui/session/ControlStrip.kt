@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
@@ -140,7 +141,8 @@ fun BoxScope.DockedControls(
             onKeyboard = onKeyboard,
             onDisconnect = onDisconnect,
             leading = {
-                Box(grip.size(48.dp), contentAlignment = Alignment.Center) {
+                // At a side edge the grip is in the system Back gesture's zone: a drag here moves the strip.
+                Box(grip.systemGestureExclusion().size(48.dp), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.DragIndicator, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
