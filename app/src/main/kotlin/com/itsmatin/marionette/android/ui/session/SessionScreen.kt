@@ -181,6 +181,17 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     // Counts requests to show the keyboard, so a second request after Back hid it shows it again.
     var keyboardRequests by remember { mutableIntStateOf(0) }
     val imeVisible = WindowInsets.isImeVisible
+    // Put away another way (Back, or the keyboard's own button), the keyboard is no longer wanted:
+    // the screen takes a hardware keyboard's keys again, and a rotation does not bring it back.
+    var imeWasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) {
+            imeWasVisible = true
+        } else if (imeWasVisible) {
+            imeWasVisible = false
+            keyboardWanted = false
+        }
+    }
     val keyboardUp = keyboardWanted && imeVisible
     val toggleKeyboard: () -> Unit = {
         if (keyboardUp) {
