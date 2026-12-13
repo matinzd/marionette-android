@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -292,18 +294,28 @@ private fun StripItems(
 @Composable
 private fun ControlsHandle(edge: ControlsEdge, onShow: () -> Unit, modifier: Modifier) {
     val context = LocalContext.current
-    val touchExploration = remember { context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
+    // TalkBack can be turned on while the handle shows (for example with the volume key shortcut).
+    var touchExploration by remember { mutableStateOf(false) }
+    DisposableEffect(context) {
+        val manager = context.getSystemService(AccessibilityManager::class.java)
+        touchExploration = manager?.isTouchExplorationEnabled == true
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { touchExploration = it }
+        manager?.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+    }
     var faded by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(HANDLE_FADE_MS)
-        faded = !touchExploration
+        faded = true
     }
-    val alpha by animateFloatAsState(if (faded) 0.35f else 1f, label = "handle")
+    val alpha by animateFloatAsState(if (faded && !touchExploration) 0.35f else 1f, label = "handle")
     Surface(
         onClick = onShow,
         modifier = modifier.alpha(alpha),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainer,
+        // A faded handle must still stand out on a black desktop.
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         shadowElevation = 6.dp,
     ) {
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
