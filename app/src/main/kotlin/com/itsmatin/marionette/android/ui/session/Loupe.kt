@@ -64,7 +64,10 @@ object Loupe {
  */
 fun DrawScope.drawLoupe(picture: ImageBitmap, viewport: Viewport, finger: Offset) {
     val radius = Loupe.RADIUS.toPx()
-    val centre = Loupe.centre(finger, radius, Loupe.GAP.toPx(), size.width, viewport.visibleHeight)
+    val edge = 2.dp.toPx()
+    // Placed by its outer edge (the rings outside the picture), so no ring is cut off at the box's edge.
+    val outer = radius + edge
+    val centre = Loupe.centre(finger, outer, Loupe.GAP.toPx() - edge, size.width, viewport.visibleHeight)
     val scale = Loupe.scale(viewport.scale)
     // The framebuffer point under the finger lands on the loupe's centre.
     val remoteX = (finger.x - viewport.offset.x) / viewport.scale
@@ -79,9 +82,9 @@ fun DrawScope.drawLoupe(picture: ImageBitmap, viewport: Viewport, finger: Offset
             filterQuality = FilterQuality.None,
         )
     }
-    val edge = 2.dp.toPx()
+    // A white ring and, just outside it with no gap, a thin dark one: seen on light and dark pictures.
     drawCircle(Color.White, radius, centre, style = Stroke(edge))
-    drawCircle(Color.Black.copy(alpha = 0.4f), radius + edge, centre, style = Stroke(edge / 2))
+    drawCircle(Color.Black.copy(alpha = 0.4f), radius + edge * 0.75f, centre, style = Stroke(edge / 2))
     // A cross with a gap in the middle, so the pixel itself stays visible.
     val arm = 8.dp.toPx()
     val hole = 3.dp.toPx()
