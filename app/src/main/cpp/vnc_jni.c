@@ -14,7 +14,9 @@
  */
 #include <android/bitmap.h>
 #include <jni.h>
+#include <poll.h>
 #include <pthread.h>
+#include <errno.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -44,6 +46,12 @@ typedef struct {
 
 static char session_tag;
 static jmethodID on_resize, on_frame, on_clipboard;
+static pthread_mutex_t methods_lock = PTHREAD_MUTEX_INITIALIZER;
+static int methods_ready;
+
+/* The same ceiling as the Apple rung (AppleEngine.MAXIMUM_FRAMEBUFFER_BYTES): RFB allows
+   65535 x 65535, which no device can hold. */
+#define MAXIMUM_FRAMEBUFFER_BYTES ((size_t)96 * 1024 * 1024)
 
 /* LibVNCClient reports why a handshake failed only through its process-wide log hooks. Its format
    strings are matched (they are LibVNCClient's own literals), and the result is kept per thread,
@@ -125,18 +133,37 @@ static void wipe(char *text) {
 
 /* --- LibVNCClient callbacks; all run inside a JNI call on the session thread. --- */
 
-/* A new desktop size: a fresh framebuffer here, and a fresh Bitmap from Kotlin. */
+/* A new desktop size: a fresh framebuffer here, and a fresh Bitmap from Kotlin. The old ones stay
+   until both new ones exist, so a failure leaves nothing half replaced. A server that asks for too
+   much, or a Bitmap that cannot be made, ends the connection instead of the app. */
 static rfbBool on_malloc_framebuffer(rfbClient *client) {
     session *s = session_of(client);
     JNIEnv *env = s->env;
-    free(s->framebuffer);
     size_t width = client->width > 0 ? (size_t)client->width : 1;
     size_t height = client->height > 0 ? (size_t)client->height : 1;
-    s->framebuffer = calloc(width * height, 4);
-    client->frameBuffer = s->framebuffer;
-    if (!s->framebuffer) return FALSE;
+    if (width * height * 4 > MAXIMUM_FRAMEBUFFER_BYTES) {
+        snprintf(last_error, sizeof(last_error), "The screen is too large (%zu x %zu).", width, height);
+        return FALSE;
+    }
+    uint8_t *framebuffer = calloc(width * height, 4);
+    if (!framebuffer) {
+        snprintf(last_error, sizeof(last_error), "Out of memory for a %zu x %zu screen.", width, height);
+        return FALSE;
+    }
     jobject bitmap = (*env)->CallObjectMethod(env, s->owner, on_resize, (jint)width, (jint)height);
-    if ((*env)->ExceptionCheck(env) || !bitmap) return FALSE;
+    if ((*env)->ExceptionCheck(env)) {
+        /* A pending exception would escape this call and end the app (OutOfMemoryError). */
+        (*env)->ExceptionClear(env);
+        bitmap = NULL;
+    }
+    if (!bitmap) {
+        free(framebuffer);
+        snprintf(last_error, sizeof(last_error), "No memory for a %zu x %zu screen.", width, height);
+        return FALSE;
+    }
+    free(s->framebuffer);
+    s->framebuffer = framebuffer;
+    client->frameBuffer = framebuffer;
     if (s->bitmap) (*env)->DeleteGlobalRef(env, s->bitmap);
     s->bitmap = (*env)->NewGlobalRef(env, bitmap);
     (*env)->DeleteLocalRef(env, bitmap);
@@ -169,7 +196,7 @@ static void on_finished(rfbClient *client) {
     JNIEnv *env = s->env;
     AndroidBitmapInfo info;
     void *pixels = NULL;
-    if (!s->bitmap || s->dirty_right <= s->dirty_left) return;
+    if (!s->bitmap || !s->framebuffer || s->dirty_right <= s->dirty_left) return;
     if (AndroidBitmap_getInfo(env, s->bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS) return;
     int left = s->dirty_left < 0 ? 0 : s->dirty_left;
     int top = s->dirty_top < 0 ? 0 : s->dirty_top;
@@ -187,6 +214,7 @@ static void on_finished(rfbClient *client) {
     }
     s->dirty_left = s->dirty_top = s->dirty_right = s->dirty_bottom = 0;
     (*env)->CallVoidMethod(env, s->owner, on_frame);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
 /* LibVNCClient frees (and wipes) what this returns. NULL means "no password": the connect fails
@@ -211,6 +239,7 @@ static void on_cut_text(rfbClient *client, const char *text, int length) {
     jbyteArray bytes = to_bytes(env, text, (size_t)length);
     if (!bytes) return;
     (*env)->CallVoidMethod(env, s->owner, on_clipboard, bytes);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     (*env)->DeleteLocalRef(env, bytes);
 }
 
@@ -225,6 +254,25 @@ static void free_session(JNIEnv *env, session *s) {
 
 static rfbClient *client_of(jlong handle) {
     return (rfbClient *)(intptr_t)handle;
+}
+
+/* Looks up the Kotlin callbacks once. Two sessions can start at the same time (a reconnect while
+   the old thread is still in its handshake), so the lookup is under a lock, and the IDs are read
+   only after it says they are all there. */
+static int resolve_methods(JNIEnv *env, jobject owner) {
+    pthread_mutex_lock(&methods_lock);
+    if (!methods_ready) {
+        jclass owner_class = (*env)->GetObjectClass(env, owner);
+        on_resize = (*env)->GetMethodID(env, owner_class, "onResize", "(II)Landroid/graphics/Bitmap;");
+        on_frame = on_resize ? (*env)->GetMethodID(env, owner_class, "onFrame", "()V") : NULL;
+        on_clipboard = on_frame ? (*env)->GetMethodID(env, owner_class, "onClipboard", "([B)V") : NULL;
+        (*env)->DeleteLocalRef(env, owner_class);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        methods_ready = on_resize && on_frame && on_clipboard;
+    }
+    int ready = methods_ready;
+    pthread_mutex_unlock(&methods_lock);
+    return ready;
 }
 
 /* Runs LibVNCClient code that may call back, with this call's env in place. */
@@ -252,13 +300,9 @@ Java_com_itsmatin_marionette_android_vnc_VncClient_nativeConnect(JNIEnv *env, jo
     server_closed = 0;
     last_reason[0] = last_error[0] = '\0';
 
-    if (!on_resize) {
-        jclass owner_class = (*env)->GetObjectClass(env, thiz);
-        on_resize = (*env)->GetMethodID(env, owner_class, "onResize", "(II)Landroid/graphics/Bitmap;");
-        on_frame = (*env)->GetMethodID(env, owner_class, "onFrame", "()V");
-        on_clipboard = (*env)->GetMethodID(env, owner_class, "onClipboard", "([B)V");
-        (*env)->DeleteLocalRef(env, owner_class);
-        if (!on_resize || !on_frame || !on_clipboard) return 0;
+    if (!resolve_methods(env, thiz)) {
+        close(fd);
+        return 0;
     }
 
     session *s = calloc(1, sizeof(session));
@@ -347,10 +391,19 @@ Java_com_itsmatin_marionette_android_vnc_VncClient_nativeWait(JNIEnv *env, jclas
     (void)env;
     (void)clazz;
     rfbClient *client = client_of(handle);
-    /* Bytes LibVNCClient has already read ahead do not show up in select(). */
+    /* Bytes LibVNCClient has already read ahead do not show up in poll(). */
     if (client->buffered > 0) return 1;
-    int ready = WaitForMessage(client, (unsigned int)timeout_ms * 1000u);
-    return ready < 0 ? -1 : (ready > 0 ? 1 : 0);
+    /* poll(), not LibVNCClient's WaitForMessage: its select() aborts the app (FORTIFY) for a
+       descriptor at or above FD_SETSIZE, 1024. Its own reads call WaitForMessage only after
+       EAGAIN, which this blocking socket without a receive timeout never returns. */
+    struct pollfd fds = {.fd = client->sock, .events = POLLIN};
+    int ready = poll(&fds, 1, timeout_ms);
+    if (ready < 0) {
+        if (errno == EINTR) return 0;
+        snprintf(last_error, sizeof(last_error), "read (%s)", strerror(errno));
+        return -1;
+    }
+    return ready > 0 ? 1 : 0;
 }
 
 /* Handles one server message. Returns false when the connection is over. */
