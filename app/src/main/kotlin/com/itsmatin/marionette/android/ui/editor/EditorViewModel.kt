@@ -1,0 +1,129 @@
+package com.itsmatin.marionette.android.ui.editor
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.itsmatin.marionette.android.data.Computer
+import com.itsmatin.marionette.android.data.ComputerConfig
+import com.itsmatin.marionette.android.data.ComputerRepository
+import com.itsmatin.marionette.android.data.ConnectionMode
+import com.itsmatin.marionette.android.data.ParsedAddress
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** The editor's fields as typed. */
+data class EditorFields(
+    val address: String = "",
+    val name: String = "",
+    val username: String = "",
+    val port: String = "",
+    val mode: ConnectionMode = ConnectionMode.AUTOMATIC,
+    val viewOnly: Boolean = false,
+    val shareClipboard: Boolean = true,
+)
+
+data class EditorUiState(
+    val isNew: Boolean,
+    val isLoading: Boolean = !isNew,
+    val fields: EditorFields = EditorFields(),
+    val original: EditorFields = EditorFields(),
+    /** Saved, or the computer no longer exists: the screen closes. */
+    val isDone: Boolean = false,
+) {
+    val isAddressValid: Boolean get() = ParsedAddress.parse(fields.address) != null
+    val isPortValid: Boolean get() = fields.port.isEmpty() || ParsedAddress.parsePort(fields.port) != null
+
+    /** Shown under the address only once something invalid has been typed. */
+    val showsAddressProblem: Boolean get() = fields.address.isNotBlank() && !isAddressValid
+    val canSave: Boolean get() = !isLoading && isAddressValid && isPortValid
+    val hasChanges: Boolean get() = fields != original
+
+    /** The Name field's placeholder: the host, as the library shows a computer without a name. */
+    val namePlaceholder: String? get() = ParsedAddress.parse(fields.address)?.host
+}
+
+class EditorViewModel(
+    private val repository: ComputerRepository,
+    private val computerId: String?,
+) : ViewModel() {
+    private val _uiState = MutableStateFlow(EditorUiState(isNew = computerId == null))
+    val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
+
+    private var loaded: Computer? = null
+
+    init {
+        if (computerId != null) {
+            viewModelScope.launch {
+                val computer = repository.get(computerId)
+                loaded = computer
+                _uiState.update {
+                    if (computer == null) {
+                        it.copy(isLoading = false, isDone = true)
+                    } else {
+                        val fields = computer.toFields()
+                        it.copy(isLoading = false, fields = fields, original = fields)
+                    }
+                }
+            }
+        }
+    }
+
+    fun edit(transform: (EditorFields) -> EditorFields) {
+        _uiState.update { it.copy(fields = transform(it.fields)) }
+    }
+
+    /** Moves a typed `user@host:port` into the separate fields, when the address loses focus. */
+    fun commitAddress() {
+        _uiState.update { state ->
+            val parsed = ParsedAddress.parse(state.fields.address) ?: return@update state
+            val fields = state.fields
+            state.copy(
+                fields = fields.copy(
+                    address = parsed.host,
+                    port = parsed.port?.toString() ?: fields.port,
+                    username = fields.username.ifEmpty { parsed.username.orEmpty() },
+                ),
+            )
+        }
+    }
+
+    fun save() {
+        val state = _uiState.value
+        if (!state.canSave) return
+        viewModelScope.launch {
+            val fields = state.fields
+            val existing = loaded
+            if (existing == null) {
+                repository.add(fields.name.trim(), fields.toConfig(ComputerConfig()))
+            } else {
+                repository.update(existing.copy(name = fields.name.trim(), config = fields.toConfig(existing.config)))
+            }
+            _uiState.update { it.copy(isDone = true) }
+        }
+    }
+}
+
+internal fun Computer.toFields() = EditorFields(
+    address = config.host,
+    name = name,
+    username = config.username,
+    port = config.port?.toString().orEmpty(),
+    mode = config.mode,
+    viewOnly = config.viewOnly,
+    shareClipboard = config.shareClipboard,
+)
+
+/** The settings as they would be saved; [base] keeps settings the editor does not show. */
+internal fun EditorFields.toConfig(base: ComputerConfig): ComputerConfig {
+    val parsed = ParsedAddress.parse(address)
+    return base.copy(
+        host = parsed?.host ?: address.trim(),
+        port = parsed?.port ?: ParsedAddress.parsePort(port),
+        username = username.trim().ifEmpty { parsed?.username.orEmpty() },
+        mode = mode,
+        viewOnly = viewOnly,
+        shareClipboard = shareClipboard,
+    )
+}
