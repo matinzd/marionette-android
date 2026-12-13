@@ -25,7 +25,8 @@ import com.itsmatin.marionette.android.ui.settings.SettingsViewModel
 @Composable
 fun MainNavigation() {
     val backStack = rememberNavBackStack(LibraryKey)
-    val context = LocalContext.current
+    // ViewModels outlive the Activity (a rotation), so they get the application's context.
+    val context = LocalContext.current.applicationContext
     val computers = context.app.computers
     val secrets = context.app.secrets
     val preferences = context.app.preferences
