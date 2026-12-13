@@ -21,15 +21,25 @@ private class FakeSession(override val isEncrypted: Boolean, override val isServ
 }
 
 /** Rungs that answer as scripted, and remember how they were asked. */
-private class Rungs(private val apple: () -> FakeSession, private val vnc: () -> FakeSession = { FakeSession(false, false) }) {
+private class Rungs(
+    private val apple: () -> FakeSession,
+    private val vnc: () -> FakeSession = { FakeSession(false, false) },
+    private val agrees: Boolean = true,
+) {
     val asked = mutableListOf<Pair<Backend, RungRequest>>()
+
+    /** What the person was asked before a first session in clear. */
+    val warnings = mutableListOf<UnencryptedReason>()
 
     suspend fun connect(
         own: Backend = Backend.APPLE,
         isFirstContact: Boolean = false,
         requiresServerAuthentication: Boolean = false,
         requiresEncryption: Boolean = false,
-    ) = ConnectionLadder.connect(own, "Studio", isFirstContact, requiresServerAuthentication, requiresEncryption) { backend, request ->
+    ) = ConnectionLadder.connect(
+        own, "Studio", isFirstContact, requiresServerAuthentication, requiresEncryption,
+        allowUnencrypted = { warnings += it; agrees },
+    ) { backend, request ->
         asked += backend to request
         if (backend == Backend.APPLE) apple() else vnc()
     }
@@ -122,6 +132,36 @@ class ConnectionLadderTest {
         assertTrue(outcome.usesOwnProtocol)
         assertTrue(rungs.asked[1].second.isOwn)
         assertEquals(Backend.VNC, ConnectionLadder.detectedBackend(outcome, Backend.APPLE, isFirstContact = true))
+    }
+
+    /**
+     * On first contact nothing is known about the computer, and its first words travel in clear:
+     * a Mac's can be replaced with a VNC server's. Plain VNC, with the saved password, waits for
+     * the person to agree.
+     */
+    @Test
+    fun aFirstSessionInClearWaitsForThePersonToAgree() = runTest {
+        val declined = Rungs(failing(ConnectionFailure.OtherProtocol("RFB 003.008")), agrees = false)
+        assertEquals(ConnectionFailure.Cancelled, declined.failure(isFirstContact = true))
+        assertEquals(listOf(UnencryptedReason.NOT_A_MAC), declined.warnings)
+        assertEquals("the VNC rung never ran", listOf(Backend.APPLE), declined.asked.map { it.first })
+
+        val agreed = Rungs(failing(ConnectionFailure.OtherProtocol("RFB 003.008")))
+        assertEquals(Backend.VNC, agreed.connect(isFirstContact = true).backend)
+        assertEquals(listOf(UnencryptedReason.NOT_A_MAC), agreed.warnings)
+        assertTrue(agreed.asked[1].second.isFirstContact)
+
+        val noSrp = Rungs(failing(ConnectionFailure.UnsupportedServer("no SRP")), agrees = false)
+        assertEquals(ConnectionFailure.Cancelled, noSrp.failure(isFirstContact = true))
+        assertEquals(listOf(UnencryptedReason.NO_ENCRYPTED_LOGIN), noSrp.warnings)
+
+        // Once connected, the person has agreed before, or the marks rule the ladder.
+        val known = Rungs(failing(ConnectionFailure.OtherProtocol("RFB 003.008")), agrees = false)
+        assertEquals(Backend.VNC, known.connect(isFirstContact = false).backend)
+        assertTrue(known.warnings.isEmpty())
+        val mac = Rungs(mac, agrees = false)
+        mac.connect(isFirstContact = true)
+        assertTrue("an encrypted rung needs no warning", mac.warnings.isEmpty())
     }
 
     /** A computer known as a Mac that answers as something else is not given the Mac's password, and stays a Mac. */

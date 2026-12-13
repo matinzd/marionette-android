@@ -6,6 +6,7 @@ import com.itsmatin.marionette.android.ard.Encoding
 import com.itsmatin.marionette.android.ard.PixelFormat
 import com.itsmatin.marionette.android.ard.ScriptedMac
 import com.itsmatin.marionette.android.ard.ServerBytes
+import com.itsmatin.marionette.android.ard.SrpLogin
 import com.itsmatin.marionette.android.vnc.DisconnectReason
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -23,8 +24,14 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class AppleRungTest {
-    private class RecordingPrompts(val answers: List<Credentials?>) : ConnectionPrompts {
+    private class RecordingPrompts(val answers: List<Credentials?>, val agrees: Boolean = false) : ConnectionPrompts {
         val requests = mutableListOf<CredentialRequest>()
+        val warnings = mutableListOf<UnencryptedReason>()
+
+        override suspend fun allowUnencrypted(reason: UnencryptedReason): Boolean {
+            warnings += reason
+            return agrees
+        }
 
         override suspend fun credentials(request: CredentialRequest): Credentials? {
             requests += request
@@ -40,9 +47,9 @@ class AppleRungTest {
 
     private val ownRung = RungRequest(isOwn = true, requiresServerAuthentication = false, requiresEncryption = false)
 
-    private fun connect(port: Int, prompts: ConnectionPrompts): ConnectionFailure = runBlocking {
+    private fun connect(port: Int, prompts: ConnectionPrompts, request: RungRequest = ownRung): ConnectionFailure = runBlocking {
         try {
-            AppleRung.connect("127.0.0.1", port, ownRung, viewOnly = false, prompts = prompts)
+            AppleRung.connect("127.0.0.1", port, request, viewOnly = false, prompts = prompts)
             throw AssertionError("connected")
         } catch (error: ConnectionException) {
             error.failure
@@ -82,6 +89,29 @@ class AppleRungTest {
         assertTrue(prompts.requests[1].rejected)
         assertTrue(prompts.requests.all { it.needsUsername && !it.fromFallbackRung })
         assertEquals("nothing sent on the connection the person cancelled", 0, mac.trailing.get()!!.size)
+    }
+
+    /**
+     * A server of Apple's protocol that is not a Mac may choose not to encrypt, but the bit that
+     * says so travels in clear. On first contact the person is asked before the session opens.
+     */
+    @Test
+    fun aFirstSessionThatWouldNotBeEncryptedWaitsForThePerson() {
+        val wayshare = ScriptedMac(
+            types = listOf(36),
+            accepted = ScriptedMac.APPLE_ACCEPTED - ClientMessageType.SET_ENCRYPTION,
+            group = SrpLogin.group2048,
+        ).run { io ->
+            greet(io)
+            assertTrue(serveSrp(io))
+            serveInit(io)
+        }
+        val prompts = RecordingPrompts(listOf(Credentials("dev", "secret".toByteArray(), false)), agrees = false)
+        val failure = connect(wayshare.port, prompts, ownRung.copy(isFirstContact = true))
+        wayshare.finish()
+        assertEquals(ConnectionFailure.Cancelled, failure)
+        assertEquals(listOf(UnencryptedReason.WILL_NOT_ENCRYPT), prompts.warnings)
+        assertEquals("no prelude without consent", 0, wayshare.trailing.get()!!.size)
     }
 
     @Test

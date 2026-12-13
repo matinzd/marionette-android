@@ -91,6 +91,13 @@ object AppleRung {
                     ?: throw ConnectionException(ConnectionFailure.Cancelled)
                 try {
                     val loggedIn = blocking(socket) { handshake.logIn(credentials.username, credentials.password) }
+                    // A server that is not a Mac may choose not to encrypt, but the bit that says so
+                    // travels in clear. On first contact the person decides before the session opens.
+                    if (request.isFirstContact && !request.requiresEncryption && !loggedIn.isMac && !loggedIn.offersEncryption &&
+                        !prompts.allowUnencrypted(UnencryptedReason.WILL_NOT_ENCRYPT)
+                    ) {
+                        throw ConnectionException(ConnectionFailure.Cancelled)
+                    }
                     loggedIn.sessionSelect?.let { selectSession(it, socket, handshake, credentials, prompts) }
                     socket.soTimeout = HANDSHAKE_TIMEOUT_MS
                     val established = blocking(socket) { handshake.open() }

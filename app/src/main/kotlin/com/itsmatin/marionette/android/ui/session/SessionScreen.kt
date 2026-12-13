@@ -162,7 +162,9 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
             StatusBanner(state, onDismiss = viewModel::dismissUnencryptedNotice)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (val status = state.status) {
-                    SessionStatus.Loading, SessionStatus.Connecting -> if (state.credentialPrompt == null && state.sessionChoice == null) {
+                    SessionStatus.Loading, SessionStatus.Connecting -> if (
+                        state.credentialPrompt == null && state.sessionChoice == null && state.unencryptedWarning == null
+                    ) {
                         ConnectingCard(state.computer?.displayName.orEmpty(), state.waitingFor, onCancel = close)
                     }
                     is SessionStatus.Failed -> FailureCard(
@@ -251,6 +253,13 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
         helpTopic?.let { HelpSheet(it, onDismiss = { helpTopic = null }) }
         state.sessionChoice?.let { request ->
             SessionChoiceDialog(request, onChoose = viewModel::chooseSession, onCancel = close)
+        }
+        state.unencryptedWarning?.let { reason ->
+            UnencryptedWarningDialog(
+                computerName = state.computer?.displayName.orEmpty(),
+                reason = reason,
+                onAnswer = viewModel::answerUnencrypted,
+            )
         }
     }
 }

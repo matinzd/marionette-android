@@ -149,8 +149,8 @@ Key facts for the port:
   (pictures), same numbers bound locally, to the same address the TCP connection reached. SSH 22.
 - **Discovery:** DNS-SD `_rfb._tcp`. Online state is matched by lower-case host name.
 - **Handshake:** server sends `RFB 003.889\n`; echo it for Apple's extensions, answer `003.008` for
-  plain RFB. A version line that is not `003.889` is not a Mac: go straight to the VNC rung, before
-  asking for a password.
+  plain RFB. A version line that is not `003.889` is not a Mac: go to the VNC rung, before asking
+  for a password (on first contact, only after the person agrees; see section 8, item 5).
 - **Security types from a Mac:** 30 (DH), 33 (RSA), 36 (SRP), 35 (Kerberos), plus 2 if "VNC viewers
   may control the screen with password" is on. Use SRP (36). Never fall back to 30 after a failed SRP.
   Send the type byte and SRP message 1 in **one write** (else macOS 15.6 can loop and need a daemon
@@ -304,6 +304,24 @@ Key facts for the port:
    failure stops; a saved password never goes to the VNC rung, except on first contact when the
    version line says the server is not a Mac (then VNC is its own protocol); "proved identity" and "was encrypted" marks block plainer rungs; "Not Secure" label
    on unencrypted sessions.
+   *Where Android is stricter than iOS (from the review of phase 3). The goal: something on the
+   network cannot remove the encryption, or get a saved password, unless the person sees a clear
+   warning and agrees. The version line, the security types and ServerInit's `SetEncryption` bit
+   all travel in clear, so none of them alone may decide that a session goes without encryption.*
+   - *A Mac is told by its SRP group too. iOS takes "a Mac" from types 30 and 33 in the offer; a
+     machine in the middle can strip them, and the `SetEncryption` bit, and get a session in
+     clear with a real Mac on first contact. The 4096-bit group is bound into the SRP proofs
+     (M1 starts with H(N) xor H(g)), and only a Mac uses it, so after such a login the session
+     must be encrypted or the rung stops with "not encrypted".*
+   - *A first session in clear needs the person's consent. On first contact, before the plain
+     VNC rung runs (the version line said "not a Mac", or a Mac offered no SRP), and before an
+     Apple-protocol server that is not a Mac (wayshare) opens a session it will not encrypt, a
+     "Connect Without Encryption?" dialog explains why. Nothing more is sent, the saved password
+     included, until the person taps Connect; Cancel ends with "Connection Wouldn't Be
+     Encrypted". iOS sends the saved password to plain VNC on first contact without asking, so a
+     forged version line could collect a DES response to crack offline. After the first session
+     the computer is no longer first contact: either the person agreed before, or the marks
+     below rule the ladder. Changing a computer's address makes it first contact again.*
 6. Prompts: sign in with "Remember Password", choose how to connect, console user declined.
 7. Input: Touch mode and Trackpad mode (tap, double tap, long press = right click / drag, two-finger
    scroll as `0x17` kind 11 with phases and momentum, pinch to zoom the local viewport), Scale to Fit

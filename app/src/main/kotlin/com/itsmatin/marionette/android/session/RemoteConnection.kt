@@ -61,6 +61,18 @@ data class SessionChoiceRequest(
     val declined: Boolean,
 )
 
+/** Why a first session with a computer would not be encrypted. */
+enum class UnencryptedReason {
+    /** Its first words say it is a plain VNC server, not a Mac. */
+    NOT_A_MAC,
+
+    /** It answered as a Mac, but offered no login that encrypts, so only plain VNC is left. */
+    NO_ENCRYPTED_LOGIN,
+
+    /** It speaks Apple's protocol but is not a Mac (wayshare) and will not encrypt. */
+    WILL_NOT_ENCRYPT,
+}
+
 /** The questions a connection asks while it is made. Each returns `null` when the person cancels. */
 interface ConnectionPrompts {
     /**
@@ -76,4 +88,11 @@ interface ConnectionPrompts {
 
     /** The Mac is asking the person at its display. */
     fun waitingForRemoteUser(consoleUser: String)
+
+    /**
+     * A first session with a computer would not be encrypted, and nothing has proved that this is
+     * the computer's own choice: something on the network could have removed the encryption.
+     * Returns whether the person agrees to go ahead.
+     */
+    suspend fun allowUnencrypted(reason: UnencryptedReason): Boolean
 }

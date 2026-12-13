@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -60,6 +63,7 @@ import com.itsmatin.marionette.android.input.PointerMapper
 import com.itsmatin.marionette.android.input.ViewPoint
 import com.itsmatin.marionette.android.session.SessionChoice
 import com.itsmatin.marionette.android.session.SessionChoiceRequest
+import com.itsmatin.marionette.android.session.UnencryptedReason
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -403,5 +407,32 @@ fun SessionChoiceDialog(request: SessionChoiceRequest, onChoose: (SessionChoice)
         },
         confirmButton = {},
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/**
+ * A first session with a computer would not be encrypted. What sent it there travels in clear,
+ * so the person decides; nothing, the saved password included, goes out before they agree.
+ */
+@Composable
+fun UnencryptedWarningDialog(computerName: String, reason: UnencryptedReason, onAnswer: (Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        icon = { Icon(Icons.Filled.LockOpen, contentDescription = null) },
+        title = { Text(stringResource(R.string.unencrypted_warning_title)) },
+        text = {
+            Text(
+                stringResource(
+                    when (reason) {
+                        UnencryptedReason.NOT_A_MAC -> R.string.unencrypted_warning_not_a_mac
+                        UnencryptedReason.NO_ENCRYPTED_LOGIN -> R.string.unencrypted_warning_no_login
+                        UnencryptedReason.WILL_NOT_ENCRYPT -> R.string.unencrypted_warning_will_not_encrypt
+                    },
+                    computerName,
+                ),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text(stringResource(R.string.connect_without_encryption)) } },
+        dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(stringResource(R.string.cancel)) } },
     )
 }

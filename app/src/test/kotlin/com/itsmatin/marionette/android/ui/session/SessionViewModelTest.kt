@@ -1,0 +1,120 @@
+package com.itsmatin.marionette.android.ui.session
+
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.itsmatin.marionette.android.ard.CursorShape
+import com.itsmatin.marionette.android.ard.DisplayLayout
+import com.itsmatin.marionette.android.data.Computer
+import com.itsmatin.marionette.android.data.ComputerConfig
+import com.itsmatin.marionette.android.data.SecretStore
+import com.itsmatin.marionette.android.data.inMemoryDatabase
+import com.itsmatin.marionette.android.data.testRepository
+import com.itsmatin.marionette.android.data.testSecrets
+import com.itsmatin.marionette.android.session.Backend
+import com.itsmatin.marionette.android.session.ConnectionException
+import com.itsmatin.marionette.android.session.ConnectionPrompts
+import com.itsmatin.marionette.android.session.RemoteConnection
+import com.itsmatin.marionette.android.session.RungRequest
+import com.itsmatin.marionette.android.session.UnencryptedReason
+import com.itsmatin.marionette.android.ui.MainDispatcherRule
+import com.itsmatin.marionette.android.vnc.ConnectionFailure
+import com.itsmatin.marionette.android.vnc.DisconnectReason
+import com.itsmatin.marionette.android.vnc.Frame
+import com.itsmatin.marionette.android.vnc.RemoteInput
+import com.itsmatin.marionette.android.vnc.ServerInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+private class FakeRemote(override val isEncrypted: Boolean, override val isServerAuthenticated: Boolean) : RemoteConnection {
+    override val info = ServerInfo("Studio", 10, 10, isMac = isEncrypted)
+    override val frame: StateFlow<Frame?> = MutableStateFlow(null)
+    override val cursor: StateFlow<CursorShape?> = MutableStateFlow(null)
+    override val displays: StateFlow<DisplayLayout?> = MutableStateFlow(null)
+    override val supportsClipboard = false
+
+    override fun onEnded(handler: (DisconnectReason) -> Unit) = Unit
+
+    override fun onClipboard(handler: (String) -> Unit) = Unit
+
+    override fun send(input: RemoteInput) = Unit
+
+    override fun selectDisplay(id: Long?) = Unit
+
+    override fun close() = Unit
+}
+
+/** The session's ladder with scripted rungs instead of the network. */
+@RunWith(RobolectricTestRunner::class)
+class SessionViewModelTest {
+    @get:Rule
+    val mainDispatcher = MainDispatcherRule()
+
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val db = inMemoryDatabase()
+    private val repository = testRepository(db)
+    private val clipboard = ApplicationProvider.getApplicationContext<Context>().getSystemService(ClipboardManager::class.java)
+
+    /** How each rung was asked, and the password it was given without asking. */
+    private val asked = mutableListOf<Triple<Backend, RungRequest, ByteArray?>>()
+
+    @After
+    fun closeDb() = db.close()
+
+    private fun TestScope.session(
+        computer: Computer,
+        secrets: SecretStore,
+        apple: () -> RemoteConnection,
+        vnc: () -> RemoteConnection = { FakeRemote(isEncrypted = false, isServerAuthenticated = false) },
+    ) = SessionViewModel(repository, secrets, clipboard, computer.id) { _, backend, request, prompts: ConnectionPrompts ->
+        asked += Triple(backend, request, prompts.knownPassword(!request.isOwn))
+        if (backend == Backend.APPLE) apple() else vnc()
+    }
+
+    private fun failing(failure: ConnectionFailure): () -> RemoteConnection = { throw ConnectionException(failure) }
+
+    /**
+     * Finding #2: a first contact whose version line says plain VNC may be a Mac with its words
+     * changed on the way. Its saved password waits for the person to agree.
+     */
+    @Test
+    fun aSavedPasswordGoesToPlainVncOnlyAfterThePersonAgrees() = runTest {
+        val secrets = testSecrets(folder.root)
+        val computer = repository.add("Studio", ComputerConfig(host = "studio.local", username = "dev"))
+        secrets.savePassword(computer, "mac-password".toByteArray(), protected = false)
+
+        val declined = session(computer, secrets, failing(ConnectionFailure.OtherProtocol("RFB 003.008")))
+        assertEquals(UnencryptedReason.NOT_A_MAC, declined.uiState.first { it.unencryptedWarning != null }.unencryptedWarning)
+        declined.answerUnencrypted(false)
+        val failed = declined.uiState.first { it.status is SessionStatus.Failed }.status as SessionStatus.Failed
+        assertTrue(failed.failure is ConnectionFailure.NotEncrypted)
+        assertEquals("plain VNC never ran", listOf(Backend.APPLE), asked.map { it.first })
+        assertNull(repository.get(computer.id)?.lastConnected)
+
+        asked.clear()
+        val agreed = session(computer, secrets, failing(ConnectionFailure.OtherProtocol("RFB 003.008")))
+        agreed.uiState.first { it.unencryptedWarning != null }
+        agreed.answerUnencrypted(true)
+        agreed.uiState.first { it.status == SessionStatus.Connected }
+        val (backend, request, password) = asked.last()
+        assertEquals(Backend.VNC, backend)
+        assertTrue(request.isOwn)
+        assertArrayEquals("mac-password".toByteArray(), password)
+        assertEquals(Backend.VNC, repository.get(computer.id)?.config?.backend)
+    }
+}

@@ -35,8 +35,10 @@ import com.itsmatin.marionette.android.session.CredentialRequest
 import com.itsmatin.marionette.android.session.Credentials
 import com.itsmatin.marionette.android.session.KnownCredentials
 import com.itsmatin.marionette.android.session.RemoteConnection
+import com.itsmatin.marionette.android.session.RungRequest
 import com.itsmatin.marionette.android.session.SessionChoice
 import com.itsmatin.marionette.android.session.SessionChoiceRequest
+import com.itsmatin.marionette.android.session.UnencryptedReason
 import com.itsmatin.marionette.android.session.VncRung
 import com.itsmatin.marionette.android.vnc.ClipboardBridge
 import com.itsmatin.marionette.android.vnc.ConnectionFailure
@@ -92,6 +94,8 @@ data class SessionUiState(
     val unencryptedFallback: Boolean = false,
     /** The Mac's screens, when it has more than one to choose from. */
     val displays: DisplayLayout? = null,
+    /** Asking whether a first session may go ahead without encryption, and why it would not be encrypted. */
+    val unencryptedWarning: UnencryptedReason? = null,
 ) {
     val acceptsInput: Boolean get() = status == SessionStatus.Connected && computer?.config?.viewOnly != true
 }
@@ -115,6 +119,8 @@ class SessionViewModel(
     private val localNetworkAllowed: () -> Boolean = { true },
     /** Keeps a reduced copy of the last frame as the computer's library thumbnail. */
     private val saveThumbnail: (Bitmap) -> Unit = {},
+    /** Connects one rung of the ladder; tests replace the network. */
+    private val rung: suspend (Computer, Backend, RungRequest, ConnectionPrompts) -> RemoteConnection = ::connectRung,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SessionUiState())
     val uiState: StateFlow<SessionUiState> = _uiState.asStateFlow()
@@ -146,6 +152,8 @@ class SessionViewModel(
     private var savedIsProtected = false
     private var credentialAnswer: CompletableDeferred<Credentials?>? = null
     private var choiceAnswer: CompletableDeferred<SessionChoice?>? = null
+    private var unencryptedAnswer: CompletableDeferred<Boolean>? = null
+    private var declinedUnencrypted = false
     private var acceptedChoice: SessionChoice? = null
     private var promptCancelled = false
 
@@ -220,14 +228,13 @@ class SessionViewModel(
         closeConnection()
         connectJob?.cancel()
         promptCancelled = false
+        declinedUnencrypted = false
         known.discardTyped()
         connectJob = viewModelScope.launch {
             val own = computer.backend
             val requiresServerAuthentication =
                 own == Backend.APPLE && !allowUnverified && secrets.hasMark(computer, SecretStore.Mark.PROVEN_IDENTITY)
             val requiresEncryption = secrets.hasMark(computer, SecretStore.Mark.ENCRYPTED_BEFORE)
-            val host = computer.config.host
-            val port = computer.config.port ?: ComputerConfig.DEFAULT_PORT
             val outcome = try {
                 ConnectionLadder.connect<RemoteConnection>(
                     own = own,
@@ -235,17 +242,13 @@ class SessionViewModel(
                     isFirstContact = computer.isFirstContact,
                     requiresServerAuthentication = requiresServerAuthentication,
                     requiresEncryption = requiresEncryption,
-                ) { backend, request ->
-                    when (backend) {
-                        Backend.APPLE -> AppleRung.connect(host, port, request, computer.config.viewOnly, prompts)
-                        Backend.VNC -> VncRung.connect(host, port, request, prompts)
-                    }
-                }
+                    allowUnencrypted = prompts::allowUnencrypted,
+                ) { backend, request -> rung(computer, backend, request, prompts) }
             } catch (error: ConnectionException) {
                 failed(error.failure)
                 return@launch
             } finally {
-                _uiState.update { it.copy(credentialPrompt = null, sessionChoice = null, waitingFor = null) }
+                _uiState.update { it.copy(credentialPrompt = null, sessionChoice = null, waitingFor = null, unencryptedWarning = null) }
             }
             connected(computer, own, outcome)
         }
@@ -293,6 +296,16 @@ class SessionViewModel(
         override fun waitingForRemoteUser(consoleUser: String) {
             _uiState.update { it.copy(waitingFor = consoleUser) }
         }
+
+        override suspend fun allowUnencrypted(reason: UnencryptedReason): Boolean {
+            val answer = CompletableDeferred<Boolean>()
+            unencryptedAnswer = answer
+            _uiState.update { it.copy(unencryptedWarning = reason, waitingFor = null) }
+            val agreed = answer.await()
+            _uiState.update { it.copy(unencryptedWarning = null) }
+            if (!agreed) declinedUnencrypted = true
+            return agreed
+        }
     }
 
     fun submitCredentials(name: String, text: String, remember: Boolean) {
@@ -305,6 +318,11 @@ class SessionViewModel(
 
     fun chooseSession(choice: SessionChoice?) {
         choiceAnswer?.complete(choice)
+    }
+
+    /** The answer to [SessionUiState.unencryptedWarning]. */
+    fun answerUnencrypted(agree: Boolean) {
+        unencryptedAnswer?.complete(agree)
     }
 
     private suspend fun connected(computer: Computer, own: Backend, outcome: ConnectionLadder.Outcome<RemoteConnection>) {
@@ -398,7 +416,12 @@ class SessionViewModel(
 
     private fun failed(failure: ConnectionFailure) {
         if (failure == ConnectionFailure.Cancelled) {
-            // A cancelled sign-in leaves the screen with a way to try again; a closed screen needs nothing.
+            // A refused warning or a cancelled sign-in leaves the screen with a way to try again; a
+            // closed screen needs nothing.
+            if (declinedUnencrypted) {
+                _uiState.update { it.copy(status = SessionStatus.Failed(ConnectionFailure.NotEncrypted(null))) }
+                return
+            }
             if (promptCancelled) _uiState.update { it.copy(status = SessionStatus.Failed(ConnectionFailure.AuthenticationFailed(null))) }
             return
         }
@@ -670,5 +693,14 @@ class SessionViewModel(
     private companion object {
         const val TAG = "SessionViewModel"
         const val BACKGROUND_GRACE_MS = 25_000L
+    }
+}
+
+private suspend fun connectRung(computer: Computer, backend: Backend, request: RungRequest, prompts: ConnectionPrompts): RemoteConnection {
+    val host = computer.config.host
+    val port = computer.config.port ?: ComputerConfig.DEFAULT_PORT
+    return when (backend) {
+        Backend.APPLE -> AppleRung.connect(host, port, request, computer.config.viewOnly, prompts)
+        Backend.VNC -> VncRung.connect(host, port, request, prompts)
     }
 }

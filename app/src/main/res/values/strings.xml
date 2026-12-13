@@ -74,6 +74,11 @@
     <string name="session_own_body">You get your own session in the background. %1$s is not interrupted.</string>
     <string name="waiting_for_user">Waiting for %1$s to respond…</string>
     <string name="unencrypted_fallback_title">Connected Without Encryption</string>
+    <string name="unencrypted_warning_title">Connect Without Encryption?</string>
+    <string name="unencrypted_warning_not_a_mac">“%1$s” answered as a plain VNC server, not a Mac. Plain VNC does not encrypt the session and cannot prove which computer answered. Others on the network could see what you type and see, and your saved password. If you expected a Mac, something on the network may be pretending to be it.</string>
+    <string name="unencrypted_warning_no_login">“%1$s” answered as a Mac but offered no encrypted login, so only plain VNC is left. Plain VNC does not encrypt the session and cannot prove which computer answered. Others on the network could see what you type and see. Something on the network may have removed the encrypted login.</string>
+    <string name="unencrypted_warning_will_not_encrypt">“%1$s” will not encrypt this session. Others on the network could see what you type and see. If it encrypted its sessions before, something on the network may have stopped it.</string>
+    <string name="connect_without_encryption">Connect</string>
     <string name="unencrypted_fallback">This Mac did not accept Apple’s encrypted login, so this session uses plain VNC. Others on the network can see what you type and see.</string>
     <string name="dismiss">Dismiss</string>
     <string name="all_displays">All Displays</string>

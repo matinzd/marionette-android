@@ -37,6 +37,8 @@ data class RungRequest(
     val isOwn: Boolean,
     val requiresServerAuthentication: Boolean,
     val requiresEncryption: Boolean,
+    /** The computer was never connected to. */
+    val isFirstContact: Boolean = false,
 )
 
 /**
@@ -93,7 +95,8 @@ object ConnectionLadder {
      * [ConnectionFailure.IdentityUnverifiable] before anything is sent to it.
      *
      * [isFirstContact]: the computer was never connected to, so nothing has shown it to be a Mac.
-     * If its first words say it is not one, it is a VNC server, and the VNC rung is its own.
+     * If its first words say it is not one, it is a VNC server, and the VNC rung is its own. Plain
+     * VNC on first contact runs only after [allowUnencrypted] says yes.
      */
     suspend fun <S : LadderSession> connect(
         own: Backend,
@@ -101,6 +104,7 @@ object ConnectionLadder {
         isFirstContact: Boolean,
         requiresServerAuthentication: Boolean,
         requiresEncryption: Boolean,
+        allowUnencrypted: suspend (UnencryptedReason) -> Boolean,
         rung: suspend (Backend, RungRequest) -> S,
     ): Outcome<S> {
         var steps = steps
@@ -109,8 +113,15 @@ object ConnectionLadder {
         var foundOtherProtocol = false
         for ((index, step) in steps.withIndex()) {
             val isOwn = step == own || (step == Backend.VNC && isFirstContact && foundOtherProtocol)
+            // A first session in clear: the words that sent it here (a VNC version line, an offer
+            // without SRP) travel in clear, so a Mac's may have been changed on the way. The person
+            // agrees before plain VNC gets anything, the saved password included.
+            if (step == Backend.VNC && isFirstContact) {
+                val reason = if (foundOtherProtocol || own == Backend.VNC) UnencryptedReason.NOT_A_MAC else UnencryptedReason.NO_ENCRYPTED_LOGIN
+                if (!allowUnencrypted(reason)) throw ConnectionException(ConnectionFailure.Cancelled)
+            }
             try {
-                val session = rung(step, RungRequest(isOwn, requiresServerAuthentication, requiresEncryption))
+                val session = rung(step, RungRequest(isOwn, requiresServerAuthentication, requiresEncryption, isFirstContact))
                 // Whatever a rung let through, a session that must be encrypted and is not ends
                 // here, before the person types into it.
                 if (requiresEncryption && !session.isEncrypted) {
