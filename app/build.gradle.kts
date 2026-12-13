@@ -47,6 +47,11 @@ android {
     shaders = false
   }
 
+  testOptions {
+    // Robolectric needs Android resources for the Room tests that run on the JVM.
+    unitTests.isIncludeAndroidResources = true
+  }
+
   packaging {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -94,9 +99,11 @@ dependencies {
   ksp(libs.androidx.room.compiler)
   implementation(libs.kotlinx.serialization.json)
 
-  // Local tests: jUnit, coroutines
+  // Local tests: jUnit, coroutines, Robolectric for Room on the JVM
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation(libs.robolectric)
+  testImplementation(libs.androidx.test.core)
 
   // Instrumented tests: jUnit rules and runners
   androidTestImplementation(libs.androidx.test.core)
