@@ -242,6 +242,9 @@ class AppleConnection(
 
     @Volatile private var closed = false
     @Volatile private var endedByUser = false
+
+    /** Why the input thread ended the session, when it was that thread. */
+    @Volatile private var failure: DisconnectReason? = null
     @Volatile private var endHandler: ((DisconnectReason) -> Unit)? = null
     private var pendingEnd: DisconnectReason? = null
     private val input = Executors.newSingleThreadScheduledExecutor { Thread(it, "apple-input") }
@@ -282,19 +285,30 @@ class AppleConnection(
     fun start() {
         // A Mac sends a status about every two seconds, so this long a silence means it is gone.
         socket.soTimeout = SILENCE_LIMIT_MS
-        execute { engine.start() }
-        schedule(AppleEngine.LAYOUT_GRACE_MILLIS) { engine.assumeLayoutIfNoneCame() }
+        schedule(AppleEngine.LAYOUT_GRACE_MILLIS) {
+            if (!engine.assumeLayoutIfNoneCame()) fail(DisconnectReason.ProtocolViolation("The Mac sent no screen size."))
+        }
         scheduleFlush()
         Thread(::read, "apple-session").start()
     }
 
+    /** Ends the session from the input thread: the reader wakes on the closed socket and reports [reason]. */
+    private fun fail(reason: DisconnectReason) {
+        failure = reason
+        runCatching { socket.close() }
+    }
+
     private fun read() {
         val reason = try {
+            // On this thread, before the first read: it sets the pixel format the parser reads with.
+            engine.start()
             while (!closed) engine.next()
             DisconnectReason.UserInitiated
         } catch (error: IOException) {
+            val failure = failure
             when {
                 closed -> DisconnectReason.UserInitiated
+                failure != null -> failure
                 endedByUser -> DisconnectReason.RemoteClosed(null)
                 error is EOFException -> DisconnectReason.RemoteClosed(null)
                 error is SocketTimeoutException -> DisconnectReason.ConnectionLost("Nothing arrived from the Mac for 15 seconds.")
@@ -307,6 +321,7 @@ class AppleConnection(
             Log.w(TAG, "Session failed", error)
             if (closed) DisconnectReason.UserInitiated else DisconnectReason.ProtocolViolation(error.message)
         }
+        engine.close()
         finish(reason)
     }
 

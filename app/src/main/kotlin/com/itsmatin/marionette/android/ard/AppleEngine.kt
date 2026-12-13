@@ -52,7 +52,11 @@ class AppleEngine(
     private var lastInputAt: Long? = null
     private var lastButtons = 0
 
-    /** Asks for the picture: the pixel format, the encodings, and every display, as Screen Sharing.app does. */
+    /**
+     * Asks for the picture: the pixel format, the encodings, and every display, as Screen
+     * Sharing.app does. Call it on the thread that runs [next], before the first [next]: it sets
+     * the pixel format the parser reads with.
+     */
     fun start() {
         sender.send(ClientMessage.setPixelFormat(PixelFormat.BGRX))
         session.parser.pixelFormat = PixelFormat.BGRX
@@ -66,12 +70,22 @@ class AppleEngine(
         synchronized(this) { handle(event) }
     }
 
-    /** A server that sent no layout in time is taken to have one screen of its framebuffer's size. */
+    /**
+     * A server that sent no layout in time is taken to have one screen of its framebuffer's size.
+     * Returns false when there is nothing to show: no layout, and an empty framebuffer.
+     */
     @Synchronized
-    fun assumeLayoutIfNoneCame() {
-        if (layout != null) return
-        apply(DisplayLayout.single(session.serverInit.framebufferWidth, session.serverInit.framebufferHeight))
+    fun assumeLayoutIfNoneCame(): Boolean {
+        if (layout != null) return true
+        val width = session.serverInit.framebufferWidth
+        val height = session.serverInit.framebufferHeight
+        if (width <= 0 || height <= 0) return false
+        apply(DisplayLayout.single(width, height))
+        return true
     }
+
+    /** Frees the zlib stream's native memory. Call it on the reader thread once [next] is done. */
+    fun close() = inflater.end()
 
     /** Shows one display, or all of them side by side with `null`. The next layout says it happened. */
     fun selectDisplay(id: Long?) = sender.send(ClientMessage.setDisplay(id))

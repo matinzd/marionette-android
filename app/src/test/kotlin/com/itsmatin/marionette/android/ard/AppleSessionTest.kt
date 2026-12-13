@@ -425,6 +425,20 @@ class AppleSessionTest {
         assertEquals(listOf(0xff332211.toInt()), AppleEngine.bgrxToArgb(bytes(0x11, 0x22, 0x33, 0x99), 1).toList())
     }
 
+    /** Finding #17: an empty framebuffer and no layout is nothing to show, not a Bitmap of 0 × 0. */
+    @Test
+    fun anEmptyFramebufferWithoutALayoutIsNotAssumed() {
+        val established = AppleHandshake.Established(
+            ServerInit(0, 0, PixelFormat.BGRX, "", 0x12, null), listOf(36), true, null,
+            StreamReader(java.io.ByteArrayInputStream(ByteArray(0))), ServerMessageParser(), MessageSender(ByteArrayOutputStream()),
+        )
+        val sink = RecordingSink()
+        val engine = AppleEngine(established, sink)
+        assertFalse(engine.assumeLayoutIfNoneCame())
+        assertNull(sink.size)
+        engine.close()
+    }
+
     @Test
     fun inputIsHeldAfterTheLoginAndSentInOrder() {
         val sent = ByteArrayOutputStream()
