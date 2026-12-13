@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -84,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -216,7 +218,11 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     }
     // The docked strip has its own room, so it covers none of the remote screen. The room stays
     // while the strip moves over the keyboard, so the keyboard does not change the picture's scale.
-    val reserve = if (showsRemote && !state.controlsCollapsed) STRIP_RESERVE else 0.dp
+    // Tablets and open foldables get labelled buttons; a fold that splits the window keeps the strip off it.
+    val adaptive = currentWindowAdaptiveInfo()
+    val labelled = stripLabels(adaptive.windowSizeClass)
+    val hinges = adaptive.windowPosture.hingeList.filter { it.isSeparating || it.isOccluding }.map { it.bounds }
+    val reserve = if (showsRemote && !state.controlsCollapsed) stripReserve(labelled) else 0.dp
     // At the top edge the strip goes below the status banner, so it does not cover "Not Secure"
     // or a notice's Dismiss button.
     var bannerHeight by remember { mutableStateOf(0.dp) }
@@ -364,12 +370,16 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                     // strip share one row, so some of the picture stays in view above them.
                     Row(panel, verticalAlignment = Alignment.CenterVertically) {
                         KeyBar(state.modifiers, viewModel::tapModifier, viewModel::pressKey, Modifier.weight(1f))
-                        KeyboardControls(state, viewModel, keyboardShown = true, onKeyboard = toggleKeyboard, onDisconnect = close)
+                        CompositionLocalProvider(LocalStripLabels provides labelled) {
+                            KeyboardControls(state, viewModel, keyboardShown = true, onKeyboard = toggleKeyboard, onDisconnect = close)
+                        }
                     }
                 } else {
                     Column(panel) {
                         KeyBar(state.modifiers, viewModel::tapModifier, viewModel::pressKey, Modifier.fillMaxWidth())
-                        KeyboardControls(state, viewModel, keyboardShown = true, onKeyboard = toggleKeyboard, onDisconnect = close, Modifier.fillMaxWidth())
+                        CompositionLocalProvider(LocalStripLabels provides labelled) {
+                            KeyboardControls(state, viewModel, keyboardShown = true, onKeyboard = toggleKeyboard, onDisconnect = close, Modifier.fillMaxWidth())
+                        }
                     }
                 }
             }
@@ -381,7 +391,9 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
         }
         if (showsRemote && !keyboardUp) {
             Box(Modifier.fillMaxSize().safeDrawingPadding().padding(top = belowBanner)) {
-                DockedControls(state, controlsEdge, viewModel, onKeyboard = toggleKeyboard, onDisconnect = close)
+                CompositionLocalProvider(LocalStripLabels provides labelled) {
+                    DockedControls(state, controlsEdge, hinges, viewModel, onKeyboard = toggleKeyboard, onDisconnect = close)
+                }
             }
         }
 

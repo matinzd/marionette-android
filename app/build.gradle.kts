@@ -105,6 +105,9 @@ dependencies {
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
+  // Window size classes and the hinge of a foldable
+  implementation(libs.androidx.compose.material3.adaptive)
+  implementation(libs.androidx.window)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   // Tooling

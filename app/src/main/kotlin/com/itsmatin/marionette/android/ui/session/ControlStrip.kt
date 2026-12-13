@@ -1,5 +1,17 @@
 package com.itsmatin.marionette.android.ui.session
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -106,8 +118,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/** Room the docked strip takes from the remote screen: the floating toolbar (64dp) and its margin. */
-val STRIP_RESERVE = 72.dp
+/**
+ * Room the docked strip takes from the remote screen: the floating toolbar (64dp) and its margin,
+ * or the taller toolbar of labelled buttons.
+ */
+fun stripReserve(labelled: Boolean) = if (labelled) 88.dp else 72.dp
 
 /**
  * The session's controls on [edge] of a full-size box: a Material floating toolbar that can be
@@ -117,6 +132,8 @@ val STRIP_RESERVE = 72.dp
 fun BoxScope.DockedControls(
     state: SessionUiState,
     edge: ControlsEdge,
+    /** Folds and hinges that split the window, in window pixels. */
+    hinges: List<Rect>,
     viewModel: SessionViewModel,
     onKeyboard: () -> Unit,
     onDisconnect: () -> Unit,
@@ -124,6 +141,34 @@ fun BoxScope.DockedControls(
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     var boxOrigin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.matchParentSize().onSizeChanged { boxSize = it }.onGloballyPositioned { boxOrigin = it.positionInWindow() })
+    // Off the fold: the strip, or its handle, stays in the half after it.
+    val (spanStart, spanEnd) = stripSpan(
+        edge,
+        boxSize.width.toFloat(),
+        boxSize.height.toFloat(),
+        hinges.map { it.translate(-boxOrigin) },
+    )
+    val density = LocalDensity.current
+    val span = with(density) {
+        val before = spanStart.toDp()
+        val after = ((if (edge.isVertical) boxSize.height else boxSize.width) - spanEnd).coerceAtLeast(0f).toDp()
+        if (edge.isVertical) Modifier.padding(top = before, bottom = after) else Modifier.absolutePadding(left = before, right = after)
+    }
+    Box(Modifier.matchParentSize().then(span)) { StripOrHandle(state, edge, spanEnd - spanStart, boxSize, boxOrigin, viewModel, onKeyboard, onDisconnect) }
+}
+
+@Composable
+private fun BoxScope.StripOrHandle(
+    state: SessionUiState,
+    edge: ControlsEdge,
+    /** The strip's room along its edge, in pixels. */
+    room: Float,
+    boxSize: IntSize,
+    boxOrigin: Offset,
+    viewModel: SessionViewModel,
+    onKeyboard: () -> Unit,
+    onDisconnect: () -> Unit,
+) {
     val alignment = when (edge) {
         ControlsEdge.TOP -> Alignment.TopCenter
         ControlsEdge.LEFT -> AbsoluteAlignment.CenterLeft
@@ -136,8 +181,13 @@ fun BoxScope.DockedControls(
         return
     }
     // A floating toolbar stays whole on screen: what does not fit on a narrow phone goes into More.
-    val length = with(LocalDensity.current) { (if (edge.isVertical) boxSize.height else boxSize.width).toDp() }
-    val fits = if (boxSize == IntSize.Zero) OPTIONAL_ITEMS else stripFits(length, state.isNotSecure, weak, state.displays != null)
+    val length = with(LocalDensity.current) { room.toDp() }
+    val item = when {
+        !LocalStripLabels.current -> STRIP_ITEM
+        edge.isVertical -> LABELLED_ITEM_HEIGHT
+        else -> LABELLED_ITEM_WIDTH
+    }
+    val fits = if (boxSize == IntSize.Zero) OPTIONAL_ITEMS else stripFits(length, state.isNotSecure, weak, state.displays != null, item)
     var drag by remember(edge) { mutableStateOf(Offset.Zero) }
     // The grip is under the finger, so its centre says where the strip was dropped. The pill's
     // centre does not: a side strip in landscape is nearly as tall as the screen.
@@ -243,16 +293,19 @@ private const val OPTIONAL_ITEMS = 5
 
 private val STRIP_ITEM = 48.dp
 
-/** The grip, More and Hide, the toolbar's padding and its margin: what the strip needs besides the optional buttons. */
-private val STRIP_FRAME = STRIP_ITEM * 3 + 16.dp + 16.dp
+/** A button with a label under its icon, on an expanded-width window. */
+private val LABELLED_ITEM_WIDTH = 80.dp
+private val LABELLED_ITEM_HEIGHT = 56.dp
 
 /**
  * How many optional buttons fit on a strip [length] long. The open lock and the display button
  * never go into More, so their room is kept; the weak link mark takes its room while it shows.
  */
-fun stripFits(length: Dp, notSecure: Boolean, weak: Boolean, displays: Boolean): Int {
+fun stripFits(length: Dp, notSecure: Boolean, weak: Boolean, displays: Boolean, item: Dp = STRIP_ITEM): Int {
     val fixed = listOf(notSecure, weak, displays).count { it }
-    return ((length - STRIP_FRAME - STRIP_ITEM * fixed) / STRIP_ITEM).toInt().coerceIn(0, OPTIONAL_ITEMS)
+    // The grip and Hide stay icon buttons; More is a strip button like the rest.
+    val frame = STRIP_ITEM * 2 + item + 32.dp
+    return ((length - frame - item * fixed) / item).toInt().coerceIn(0, OPTIONAL_ITEMS)
 }
 
 /** The strip's buttons; the first [fits] optional ones show, the rest are in More. */
@@ -273,37 +326,35 @@ private fun StripItems(
     val weak by viewModel.link.collectWeak()
     // Comes in as the "Not Secure" banner goes, and stays: the warning without covering the picture.
     AnimatedVisibility(state.isNotSecure && !state.notSecureBanner, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-        IconButton(onClick = { securityDetails = true }) {
-            Icon(Icons.Filled.LockOpen, contentDescription = stringResource(R.string.not_secure), tint = MaterialTheme.colorScheme.error)
-        }
+        StripButton(Icons.Filled.LockOpen, stringResource(R.string.not_secure), onClick = { securityDetails = true }, tint = MaterialTheme.colorScheme.error)
     }
     // On the strip as the lock is, not over the picture, and only while nothing comes.
     AnimatedVisibility(weak, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-        IconButton(onClick = { linkDetails = true }) {
-            Icon(Icons.Filled.SignalWifiBad, contentDescription = stringResource(R.string.weak_connection), tint = MaterialTheme.colorScheme.error)
-        }
+        StripButton(
+            Icons.Filled.SignalWifiBad,
+            stringResource(R.string.strip_weak),
+            description = stringResource(R.string.weak_connection),
+            onClick = { linkDetails = true },
+            tint = MaterialTheme.colorScheme.error,
+        )
     }
     state.displays?.let { DisplayButton(it, onDisplay = viewModel::selectDisplay) }
     if (fits > 0) {
-        IconToggleButton(checked = keyboardShown, onCheckedChange = { onKeyboard() }) {
-            Icon(Icons.Filled.Keyboard, contentDescription = stringResource(R.string.keyboard))
-        }
+        StripButton(Icons.Filled.Keyboard, stringResource(R.string.keyboard), onClick = onKeyboard, checked = keyboardShown)
     }
     if (fits > 1) {
-        IconButton(onClick = toggleInputMode) {
-            Icon(
-                if (trackpad) Icons.Filled.Mouse else Icons.Filled.TouchApp,
-                contentDescription = stringResource(if (trackpad) R.string.switch_to_touch else R.string.switch_to_trackpad),
-            )
-        }
+        StripButton(
+            if (trackpad) Icons.Filled.Mouse else Icons.Filled.TouchApp,
+            stringResource(if (trackpad) R.string.strip_trackpad else R.string.strip_touch),
+            description = stringResource(if (trackpad) R.string.switch_to_touch else R.string.switch_to_trackpad),
+            onClick = toggleInputMode,
+        )
     }
     if (fits > 2) ZoomButton(state.zoomMode, onNext = viewModel::nextZoomMode)
     if (fits > 3) PasteMenu(state.hasLoginPassword, onPaste = viewModel::paste, onPassword = viewModel::typeLoginPassword)
     if (fits > 4) {
         Box {
-            IconButton(onClick = { shortcutsOpen = true }) {
-                Icon(Icons.Filled.KeyboardCommandKey, contentDescription = stringResource(R.string.shortcuts))
-            }
+            StripButton(Icons.Filled.KeyboardCommandKey, stringResource(R.string.shortcuts), onClick = { shortcutsOpen = true })
             ShortcutMenu(shortcutsOpen, onDismiss = { shortcutsOpen = false }, onShortcut = viewModel::shortcut)
         }
     }
@@ -444,9 +495,7 @@ private fun EdgeArrow(edge: ControlsEdge, description: String, inward: Boolean =
 private fun PasteMenu(hasLoginPassword: Boolean, onPaste: () -> Unit, onPassword: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.ContentPaste, contentDescription = stringResource(R.string.paste))
-        }
+        StripButton(Icons.Filled.ContentPaste, stringResource(R.string.paste), onClick = { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.paste_from_device)) }, onClick = { open = false; onPaste() })
             DropdownMenuItem(
@@ -492,9 +541,7 @@ private fun MoreMenu(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
-        }
+        StripButton(Icons.Filled.MoreVert, stringResource(R.string.more), onClick = { open = true })
         shortcuts()
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             overflow { open = false }
@@ -581,19 +628,79 @@ private fun zoomModeName(mode: ZoomMode) = when (mode) {
 @Composable
 private fun ZoomButton(mode: ZoomMode, onNext: () -> Unit) {
     val current = if (mode == ZoomMode.FREE) stringResource(R.string.zoom) else stringResource(zoomModeName(mode))
-    IconButton(
+    StripButton(
+        when (mode) {
+            ZoomMode.FIT -> Icons.Filled.FitScreen
+            ZoomMode.FILL -> Icons.Filled.Fullscreen
+            ZoomMode.ACTUAL_SIZE -> Icons.Filled.CropFree
+            ZoomMode.FREE -> Icons.Filled.ZoomIn
+        },
+        stringResource(R.string.zoom),
         onClick = onNext,
         modifier = Modifier.semantics { stateDescription = current },
+    )
+}
+
+/** The strip shows a label under each button: set on an expanded-width window (see [stripLabels]). */
+val LocalStripLabels = staticCompositionLocalOf { false }
+
+/**
+ * A strip button: an icon button, or on a wide window a wider button with a short [label] under
+ * its icon. [description] is what TalkBack reads; [checked] makes it a toggle.
+ */
+@Composable
+private fun StripButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    description: String = label,
+    checked: Boolean? = null,
+    tint: Color? = null,
+    badge: (@Composable BoxScope.() -> Unit)? = null,
+) {
+    val glyph = @Composable {
+        val color = tint ?: LocalContentColor.current
+        if (badge == null) {
+            Icon(icon, contentDescription = description, tint = color)
+        } else {
+            BadgedBox(badge = badge) { Icon(icon, contentDescription = description, tint = color) }
+        }
+    }
+    if (!LocalStripLabels.current) {
+        if (checked == null) {
+            IconButton(onClick = onClick, modifier = modifier) { glyph() }
+        } else {
+            IconToggleButton(checked = checked, onCheckedChange = { onClick() }, modifier = modifier) { glyph() }
+        }
+        return
+    }
+    val action = if (checked == null) {
+        Modifier.clickable(role = Role.Button, onClick = onClick)
+    } else {
+        Modifier.toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
+    }
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier
+            .size(LABELLED_ITEM_WIDTH, LABELLED_ITEM_HEIGHT)
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (checked == true) colors.secondaryContainer else Color.Transparent)
+            .then(action),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            when (mode) {
-                ZoomMode.FIT -> Icons.Filled.FitScreen
-                ZoomMode.FILL -> Icons.Filled.Fullscreen
-                ZoomMode.ACTUAL_SIZE -> Icons.Filled.CropFree
-                ZoomMode.FREE -> Icons.Filled.ZoomIn
-            },
-            contentDescription = stringResource(R.string.zoom),
-        )
+        CompositionLocalProvider(LocalContentColor provides if (checked == true) colors.onSecondaryContainer else LocalContentColor.current) {
+            glyph()
+            Text(
+                label,
+                // The icon already says it to TalkBack.
+                Modifier.padding(top = 4.dp).clearAndSetSemantics {},
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -604,11 +711,14 @@ private fun DisplayButton(displays: DisplayLayout, onDisplay: (Long?) -> Unit) {
     val index = displays.screens.indexOfFirst { it.id == displays.currentScreen }
     val current = if (index < 0) stringResource(R.string.all_displays) else stringResource(R.string.display_number, index + 1)
     Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.semantics { stateDescription = current }) {
-            BadgedBox(badge = { if (index >= 0) Badge { Text("${index + 1}") } }) {
-                Icon(Icons.Filled.Monitor, contentDescription = stringResource(R.string.displays))
-            }
-        }
+        StripButton(
+            Icons.Filled.Monitor,
+            if (index < 0) stringResource(R.string.strip_all_displays) else current,
+            description = stringResource(R.string.displays),
+            onClick = { open = true },
+            modifier = Modifier.semantics { stateDescription = current },
+            badge = if (index >= 0) ({ Badge { Text("${index + 1}") } }) else null,
+        )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DisplayItem(stringResource(R.string.all_displays), index < 0) { open = false; onDisplay(null) }
             displays.screens.forEachIndexed { i, screen ->
