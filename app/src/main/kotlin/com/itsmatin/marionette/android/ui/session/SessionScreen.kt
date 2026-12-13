@@ -1,6 +1,7 @@
 package com.itsmatin.marionette.android.ui.session
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,12 +58,14 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -105,6 +109,27 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     val unlockTitle = stringResource(R.string.unlock_title)
     LaunchedEffect(state.needsUnlock) {
         if (state.needsUnlock) DeviceUnlock.request(context, unlockTitle, viewModel::unlocked)
+    }
+
+    // The remote screen is drawn on black in both themes, so the system bar icons stay light here.
+    val activity = LocalActivity.current
+    DisposableEffect(activity) {
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val lightStatus = controller?.isAppearanceLightStatusBars
+        val lightNavigation = controller?.isAppearanceLightNavigationBars
+        controller?.isAppearanceLightStatusBars = false
+        controller?.isAppearanceLightNavigationBars = false
+        onDispose {
+            lightStatus?.let { controller.isAppearanceLightStatusBars = it }
+            lightNavigation?.let { controller.isAppearanceLightNavigationBars = it }
+        }
+    }
+    // A person watching or typing on a hardware keyboard does not touch the screen.
+    val view = LocalView.current
+    val connected = state.status == SessionStatus.Connected
+    DisposableEffect(view, connected) {
+        view.keepScreenOn = connected
+        onDispose { view.keepScreenOn = false }
     }
 
     var keyboardWanted by rememberSaveable { mutableStateOf(false) }
@@ -289,7 +314,12 @@ private fun StatusBanner(state: SessionUiState, onDismiss: () -> Unit, onDismiss
         }
         if (status == SessionStatus.Connected && !state.isEncrypted) {
             // Plain VNC is never encrypted; Apple's protocol is (docs/SPEC.md).
-            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                // A colour with changed alpha is not a theme role, so Surface cannot pick its content colour.
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            ) {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.LockOpen, contentDescription = null, Modifier.size(16.dp))
                     Text(stringResource(R.string.not_secure), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelMedium)
