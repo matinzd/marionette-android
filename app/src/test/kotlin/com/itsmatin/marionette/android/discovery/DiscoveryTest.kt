@@ -113,4 +113,11 @@ class DiscoveryTest {
         Discovery(browser).browse().first()
         assertEquals("_rfb._tcp", browsed)
     }
+
+    @Test
+    fun hostNamesAreKeptAsSavedComputersHoldThem() {
+        assertEquals("Studio.local", NsdServiceBrowser.localName("Studio"))
+        assertEquals("Studio.local", NsdServiceBrowser.localName("Studio.local."))
+        assertEquals(null, NsdServiceBrowser.localName(" "))
+    }
 }

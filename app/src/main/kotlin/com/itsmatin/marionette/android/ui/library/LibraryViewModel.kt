@@ -135,14 +135,14 @@ class LibraryViewModel(
     companion object {
         const val DEMO_NAME = "Demo"
 
-        /** Saved and found machines are matched by host name or address, ignoring case. */
+        /** Saved and found machines are matched by address or, where Android reports it, host name, ignoring case. */
         internal fun state(computers: List<Computer>, found: List<DiscoveredComputer>, status: DiscoveryStatus): LibraryUiState {
-            val foundHosts = found.map { it.host.lowercase() }.toSet()
+            val foundHosts = found.flatMap { it.knownHosts }.toSet()
             val savedHosts = computers.map { it.config.host.lowercase() }.toSet()
             return LibraryUiState(
                 isLoading = false,
                 computers = computers,
-                discovered = found.filter { it.host.lowercase() !in savedHosts },
+                discovered = found.filter { it.knownHosts.none(savedHosts::contains) },
                 onlineIds = computers.filter { it.config.host.lowercase() in foundHosts }.map { it.id }.toSet(),
                 discovery = status,
             )

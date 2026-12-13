@@ -5,9 +5,18 @@ import com.itsmatin.marionette.android.data.ComputerConfig
 import com.itsmatin.marionette.android.data.ThumbnailStore
 import com.itsmatin.marionette.android.data.inMemoryDatabase
 import com.itsmatin.marionette.android.data.testRepository
+import com.itsmatin.marionette.android.discovery.AdvertisedService
+import com.itsmatin.marionette.android.discovery.BrowseEvent
 import com.itsmatin.marionette.android.discovery.DiscoveredComputer
+import com.itsmatin.marionette.android.discovery.Discovery
+import com.itsmatin.marionette.android.discovery.ServiceAddress
+import com.itsmatin.marionette.android.discovery.ServiceBrowser
 import com.itsmatin.marionette.android.ui.MainDispatcherRule
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -104,5 +113,51 @@ class LibraryViewModelTest {
         val demo = viewModel.uiState.first { it.computers.isNotEmpty() }.computers.single()
         assertEquals(demo.id, added)
         assertTrue(demo.isDemo)
+    }
+
+    /** A network that answers with [events], then stays quiet (or ends, with [ends]). */
+    private class ScriptedBrowser(private val events: List<BrowseEvent>, private val ends: Boolean = false) : ServiceBrowser {
+        var browses = 0
+
+        override fun browse(type: String): Flow<BrowseEvent> = flow {
+            browses++
+            events.forEach { emit(it) }
+            if (!ends) awaitCancellation()
+        }
+
+        override suspend fun resolve(service: AdvertisedService) = ServiceAddress("192.168.1.31", 5900, "Kitchen-iMac.local")
+    }
+
+    @Test
+    fun discoveryShowsFoundMachinesAndStopsCleanly() = runTest {
+        val browser = ScriptedBrowser(listOf(BrowseEvent.Found(AdvertisedService("Kitchen iMac", "_rfb._tcp"))))
+        val viewModel = LibraryViewModel(repository, discovery = Discovery(browser))
+        viewModel.startDiscovery()
+        val searching = viewModel.uiState.first { it.discovered.isNotEmpty() }
+        assertEquals(DiscoveryStatus.SEARCHING, searching.discovery)
+        assertEquals(listOf("Kitchen iMac"), searching.discovered.map { it.name })
+
+        viewModel.stopDiscovery()
+        val stopped = viewModel.uiState.first { it.discovery == DiscoveryStatus.IDLE }
+        assertTrue(stopped.discovered.isEmpty())
+    }
+
+    @Test
+    fun aDeniedPermissionEndsTheSearchForGood() = runTest {
+        val browser = ScriptedBrowser(listOf(BrowseEvent.PermissionDenied), ends = true)
+        val viewModel = LibraryViewModel(repository, discovery = Discovery(browser), retryDelayMillis = 1)
+        viewModel.startDiscovery()
+        assertEquals(DiscoveryStatus.DENIED, viewModel.uiState.first { it.discovery == DiscoveryStatus.DENIED }.discovery)
+        advanceUntilIdle()
+        assertEquals("not tried again", 1, browser.browses)
+    }
+
+    @Test
+    fun aSavedLocalNameMatchesTheMachineFoundByAddress() {
+        val saved = listOf(Computer("a", "Kitchen", 0, config = ComputerConfig(host = "kitchen-imac.local")))
+        val found = listOf(DiscoveredComputer("Kitchen iMac", "192.168.1.31", 5900, hostName = "Kitchen-iMac.local."))
+        val state = LibraryViewModel.state(saved, found, DiscoveryStatus.SEARCHING)
+        assertEquals(setOf("a"), state.onlineIds)
+        assertTrue(state.discovered.isEmpty())
     }
 }

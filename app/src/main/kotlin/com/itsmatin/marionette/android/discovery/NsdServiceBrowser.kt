@@ -76,7 +76,7 @@ class NsdServiceBrowser(context: Context) : ServiceBrowser {
 
             override fun onServiceUpdated(updated: NsdServiceInfo) {
                 val host = preferredAddress(updated.hostAddresses) ?: return
-                if (continuation.isActive) continuation.resume(ServiceAddress(host, updated.port))
+                if (continuation.isActive) continuation.resume(ServiceAddress(host, updated.port, hostName(updated)))
                 runCatching { nsd.unregisterServiceInfoCallback(this) }
             }
 
@@ -107,9 +107,19 @@ class NsdServiceBrowser(context: Context) : ServiceBrowser {
         )
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "NsdServiceBrowser"
         const val RESOLVE_TIMEOUT_MS = 5_000L
+
+        /** The machine's own host name, which a recent system update reports. */
+        fun hostName(info: NsdServiceInfo): String? =
+            if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) >= 17) localName(info.hostname) else null
+
+        /** A host name as a saved computer would hold it: `studio.local`, without a trailing dot. */
+        fun localName(name: String?): String? {
+            val bare = name?.trim()?.removeSuffix(".")?.takeIf { it.isNotEmpty() } ?: return null
+            return if (bare.endsWith(".local", ignoreCase = true)) bare else "$bare.local"
+        }
 
         /** IPv4 first: a link-local IPv6 address needs a scope a typed address cannot carry. */
         fun preferredAddress(addresses: List<InetAddress>): String? =

@@ -18,8 +18,13 @@ data class DiscoveredComputer(
     /** Where a connection goes: an IP address, as Android resolves services to addresses. */
     val host: String,
     val port: Int,
+    /** The machine's own name ("Studio.local"), where Android reports it; used only to match saved computers. */
+    val hostName: String? = null,
 ) {
     val id: String get() = "$host|$port"
+
+    /** The addresses a saved computer may use for this machine, lower case. */
+    val knownHosts: Set<String> get() = setOfNotNull(host.lowercase(), hostName?.lowercase()?.removeSuffix("."))
 }
 
 sealed interface DiscoveryEvent {
@@ -33,7 +38,7 @@ sealed interface DiscoveryEvent {
 /** One advertised service, as a browser reports it: not yet somewhere a connection can go. */
 data class AdvertisedService(val name: String, val type: String)
 
-data class ServiceAddress(val host: String, val port: Int)
+data class ServiceAddress(val host: String, val port: Int, val hostName: String? = null)
 
 sealed interface BrowseEvent {
     data class Found(val service: AdvertisedService) : BrowseEvent
@@ -141,7 +146,7 @@ class Discovery(
         /** The machines to show: one per address, sorted by name. */
         fun computers(resolved: Map<AdvertisedService, ServiceAddress>): List<DiscoveredComputer> =
             resolved
-                .map { (service, address) -> DiscoveredComputer(service.name, address.host, address.port) }
+                .map { (service, address) -> DiscoveredComputer(service.name, address.host, address.port, address.hostName) }
                 .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, DiscoveredComputer::name).thenBy { it.id })
                 .distinctBy { it.id }
     }
