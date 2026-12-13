@@ -58,6 +58,8 @@ import com.itsmatin.marionette.android.input.Modifier as KeyModifier
 import com.itsmatin.marionette.android.input.ModifierLatch
 import com.itsmatin.marionette.android.input.PointerMapper
 import com.itsmatin.marionette.android.input.ViewPoint
+import com.itsmatin.marionette.android.session.SessionChoice
+import com.itsmatin.marionette.android.session.SessionChoiceRequest
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -310,38 +312,96 @@ fun KeyboardInput(
     )
 }
 
-/** Asks for the VNC password, with "Remember Password". */
+/**
+ * Asks for a password, and for a Mac's account login the user name too. "Remember Password" is
+ * not offered on a Mac's plain VNC rung: what is typed there is never saved.
+ */
 @Composable
-fun PasswordDialog(computerName: String, rejected: Boolean, onSubmit: (String, Boolean) -> Unit, onCancel: () -> Unit) {
-    var password by rememberSaveable { mutableStateOf("") }
+fun SignInDialog(
+    computerName: String,
+    prompt: CredentialPrompt,
+    onSubmit: (String, String, Boolean) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val request = prompt.request
+    var username by rememberSaveable(request) { mutableStateOf(prompt.username) }
+    var password by rememberSaveable(request) { mutableStateOf("") }
     var remember by rememberSaveable { mutableStateOf(true) }
+    val ready = password.isNotEmpty() && (!request.needsUsername || username.isNotBlank())
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.sign_in_title, computerName)) },
         text = {
             androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(if (rejected) R.string.password_not_accepted else R.string.sign_in_body))
+                Text(
+                    stringResource(
+                        when {
+                            request.rejected -> R.string.password_not_accepted
+                            request.needsUsername -> R.string.sign_in_account_body
+                            request.fromFallbackRung -> R.string.sign_in_fallback_body
+                            else -> R.string.sign_in_body
+                        },
+                    ),
+                )
+                if (request.needsUsername) {
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = { Text(stringResource(R.string.field_username)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
                     label = { Text(stringResource(R.string.field_password)) },
                     singleLine = true,
-                    isError = rejected,
+                    isError = request.rejected,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = remember, onCheckedChange = { remember = it })
-                    Text(stringResource(R.string.remember_password))
+                if (!request.fromFallbackRung) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = remember, onCheckedChange = { remember = it })
+                        Text(stringResource(R.string.remember_password))
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSubmit(password, remember) }, enabled = password.isNotEmpty()) {
+            TextButton(onClick = { onSubmit(username, password, remember && !request.fromFallbackRung) }, enabled = ready) {
                 Text(stringResource(R.string.sign_in))
             }
         },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Someone is using the Mac: ask them to share their screen, or log in to a session of one's own. */
+@Composable
+fun SessionChoiceDialog(request: SessionChoiceRequest, onChoose: (SessionChoice) -> Unit, onCancel: () -> Unit) {
+    val user = request.consoleUser.ifBlank { stringResource(R.string.session_someone) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.session_choice_title)) },
+        text = {
+            androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (request.declined) Text(stringResource(R.string.session_declined, user))
+                Text(stringResource(R.string.session_in_use, user))
+                if (SessionChoice.ASK_TO_SHARE in request.choices) {
+                    TextButton(onClick = { onChoose(SessionChoice.ASK_TO_SHARE) }) { Text(stringResource(R.string.session_ask)) }
+                    Text(stringResource(R.string.session_ask_body, user), style = MaterialTheme.typography.bodySmall)
+                }
+                if (SessionChoice.LOG_IN_AS_SELF in request.choices) {
+                    TextButton(onClick = { onChoose(SessionChoice.LOG_IN_AS_SELF) }) { Text(stringResource(R.string.session_own)) }
+                    Text(stringResource(R.string.session_own_body, user), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
     )
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardCommandKey
@@ -62,6 +63,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itsmatin.marionette.android.R
+import com.itsmatin.marionette.android.ard.DisplayLayout
 import com.itsmatin.marionette.android.input.InputMode
 import com.itsmatin.marionette.android.input.Shortcut
 import com.itsmatin.marionette.android.ui.DeviceUnlock
@@ -75,6 +77,7 @@ import kotlin.math.roundToInt
 fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (String) -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val frame by viewModel.frame.collectAsStateWithLifecycle()
+    val cursor by viewModel.cursor.collectAsStateWithLifecycle()
     val close = {
         viewModel.disconnect()
         onClose()
@@ -97,6 +100,12 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val current = frame
         val viewport = state.viewport
+        val cursorImage = remember(cursor) {
+            cursor?.let { shape ->
+                android.graphics.Bitmap.createBitmap(shape.argb, shape.width, shape.height, android.graphics.Bitmap.Config.ARGB_8888)
+                    .asImageBitmap()
+            }
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -113,16 +122,31 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                         dstSize = IntSize(viewport.contentWidth.roundToInt(), viewport.contentHeight.roundToInt()),
                         filterQuality = if (viewport.scale < 1f) FilterQuality.Low else FilterQuality.None,
                     )
+                    // The Mac sends its pointer as a shape for the viewer to draw where the pointer is.
+                    val shape = cursor
+                    val pointer = state.pointer
+                    if (shape != null && cursorImage != null && pointer != null) {
+                        val at = viewport.toView(pointer)
+                        val scale = viewport.scale
+                        drawImage(
+                            cursorImage,
+                            dstOffset = IntOffset(
+                                (at.x - shape.hotspotX * scale).roundToInt(),
+                                (at.y - shape.hotspotY * scale).roundToInt(),
+                            ),
+                            dstSize = IntSize((shape.width * scale).roundToInt().coerceAtLeast(1), (shape.height * scale).roundToInt().coerceAtLeast(1)),
+                        )
+                    }
                 }
             }
         }
 
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-            StatusBanner(state)
+            StatusBanner(state, onDismiss = viewModel::dismissUnencryptedNotice)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (val status = state.status) {
-                    SessionStatus.Loading, SessionStatus.Connecting -> if (state.passwordPrompt == null) {
-                        ConnectingCard(state.computer?.displayName.orEmpty(), onCancel = close)
+                    SessionStatus.Loading, SessionStatus.Connecting -> if (state.credentialPrompt == null && state.sessionChoice == null) {
+                        ConnectingCard(state.computer?.displayName.orEmpty(), state.waitingFor, onCancel = close)
                     }
                     is SessionStatus.Failed -> FailureCard(
                         title = failureTitle(status.failure),
@@ -193,19 +217,33 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
             onKey = viewModel::pressKey,
         )
 
-        state.passwordPrompt?.let { prompt ->
-            PasswordDialog(
+        state.credentialPrompt?.let { prompt ->
+            SignInDialog(
                 computerName = state.computer?.displayName.orEmpty(),
-                rejected = prompt.rejected,
-                onSubmit = viewModel::submitPassword,
-                onCancel = viewModel::cancelPassword,
+                prompt = prompt,
+                onSubmit = viewModel::submitCredentials,
+                onCancel = viewModel::cancelCredentials,
             )
+        }
+        state.sessionChoice?.let { request ->
+            SessionChoiceDialog(request, onChoose = viewModel::chooseSession, onCancel = close)
         }
     }
 }
 
 @Composable
-private fun StatusBanner(state: SessionUiState) {
+private fun StatusBanner(state: SessionUiState, onDismiss: () -> Unit) {
+    if (state.unencryptedFallback && state.status == SessionStatus.Connected) {
+        Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+            Surface(Modifier.widthIn(max = 480.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(stringResource(R.string.unencrypted_fallback_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.unencrypted_fallback), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = onDismiss, Modifier.align(Alignment.End)) { Text(stringResource(R.string.dismiss)) }
+                }
+            }
+        }
+    }
     Row(
         Modifier.fillMaxWidth().padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -220,8 +258,8 @@ private fun StatusBanner(state: SessionUiState) {
                 )
             }
         }
-        if (status == SessionStatus.Connected) {
-            // Plain VNC is never encrypted (docs/SPEC.md, MVP item 5).
+        if (status == SessionStatus.Connected && !state.isEncrypted) {
+            // Plain VNC is never encrypted; Apple's protocol is (docs/SPEC.md).
             Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)) {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.LockOpen, contentDescription = null, Modifier.size(16.dp))
@@ -240,10 +278,13 @@ private fun BoxCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ConnectingCard(name: String, onCancel: () -> Unit) = BoxCard {
+private fun ConnectingCard(name: String, waitingFor: String?, onCancel: () -> Unit) = BoxCard {
     Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         CircularProgressIndicator()
         Text(stringResource(R.string.connecting_to, name), style = MaterialTheme.typography.titleMedium)
+        if (waitingFor != null) {
+            Text(stringResource(R.string.waiting_for_user, waitingFor.ifBlank { stringResource(R.string.session_someone) }))
+        }
         TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
     }
 }
@@ -310,6 +351,8 @@ private fun ControlStrip(
                 MoreMenu(
                     actualSize = (state.viewport?.zoom ?: 1f) > 1f,
                     onZoom = viewModel::setZoom,
+                    displays = state.displays,
+                    onDisplay = viewModel::selectDisplay,
                     onDisconnect = onDisconnect,
                 )
             }
@@ -364,7 +407,13 @@ private fun ShortcutMenu(onShortcut: (Shortcut) -> Unit) {
 }
 
 @Composable
-private fun MoreMenu(actualSize: Boolean, onZoom: (Boolean) -> Unit, onDisconnect: () -> Unit) {
+private fun MoreMenu(
+    actualSize: Boolean,
+    onZoom: (Boolean) -> Unit,
+    displays: DisplayLayout?,
+    onDisplay: (Long?) -> Unit,
+    onDisconnect: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -375,9 +424,29 @@ private fun MoreMenu(actualSize: Boolean, onZoom: (Boolean) -> Unit, onDisconnec
                 text = { Text(stringResource(if (actualSize) R.string.scale_to_fit else R.string.actual_size)) },
                 onClick = { open = false; onZoom(!actualSize) },
             )
+            if (displays != null) {
+                HorizontalDivider()
+                DisplayItem(stringResource(R.string.all_displays), displays.currentScreen == null) { open = false; onDisplay(null) }
+                displays.screens.forEachIndexed { index, screen ->
+                    DisplayItem(stringResource(R.string.display_number, index + 1), displays.currentScreen == screen.id) {
+                        open = false
+                        onDisplay(screen.id)
+                    }
+                }
+                HorizontalDivider()
+            }
             DropdownMenuItem(text = { Text(stringResource(R.string.disconnect)) }, onClick = { open = false; onDisconnect() })
         }
     }
+}
+
+@Composable
+private fun DisplayItem(label: String, selected: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        trailingIcon = { if (selected) Icon(Icons.Filled.Check, contentDescription = null) },
+        onClick = onClick,
+    )
 }
 
 @Composable
