@@ -45,6 +45,9 @@
     <string name="connecting_to">Connecting to %1$s…</string>
     <string name="reconnecting">Reconnecting… (try %1$d of %2$d)</string>
     <string name="not_secure">Not Secure</string>
+    <string name="not_secure_details">This session is not encrypted. Others on the network could see what you type and see. Use it only on a network you trust.</string>
+    <string name="show_controls_not_secure">Show Controls. Not Secure</string>
+    <string name="ok">OK</string>
     <string name="retry">Try Again</string>
     <string name="reconnect">Reconnect</string>
     <string name="close">Close</string>

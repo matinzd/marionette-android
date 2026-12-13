@@ -1,6 +1,7 @@
 package com.itsmatin.marionette.android
 
 import android.content.ClipboardManager
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -65,6 +66,9 @@ fun MainNavigation() {
                             key.computerId,
                             loadPreferences = preferences::current,
                             localNetworkAllowed = { LocalNetwork.isGranted(context) },
+                            touchExploration = {
+                                context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+                            },
                             saveThumbnail = { frame -> context.app.saveThumbnail(key.computerId, frame) },
                             choices = preferences,
                         )

@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -30,10 +32,13 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardCommandKey
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -43,6 +48,7 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -117,12 +123,14 @@ fun BoxScope.DockedControls(
         ControlsEdge.BOTTOM, ControlsEdge.AUTO -> Alignment.BottomCenter
     }
     if (state.controlsCollapsed) {
-        ControlsHandle(edge, onShow = { viewModel.setControlsCollapsed(false) }, Modifier.align(alignment).padding(8.dp))
+        ControlsHandle(edge, state.isNotSecure, onShow = { viewModel.setControlsCollapsed(false) }, Modifier.align(alignment).padding(8.dp))
         return
     }
     // A floating toolbar stays whole on screen: what does not fit on a narrow phone goes into More.
     val length = with(LocalDensity.current) { (if (edge.isVertical) boxSize.height else boxSize.width).toDp() }
-    val fits = if (boxSize == IntSize.Zero) OPTIONAL_ITEMS else ((length - STRIP_FRAME) / STRIP_ITEM).toInt().coerceIn(0, OPTIONAL_ITEMS)
+    // The open lock is never moved into More, so its room is kept from the start, before it shows.
+    val frame = STRIP_FRAME + if (state.isNotSecure) STRIP_ITEM else 0.dp
+    val fits = if (boxSize == IntSize.Zero) OPTIONAL_ITEMS else ((length - frame) / STRIP_ITEM).toInt().coerceIn(0, OPTIONAL_ITEMS)
     var drag by remember(edge) { mutableStateOf(Offset.Zero) }
     // The grip is under the finger, so its centre says where the strip was dropped. The pill's
     // centre does not: a side strip in landscape is nearly as tall as the screen.
@@ -216,8 +224,15 @@ private fun StripItems(
     val trackpad = state.inputMode == InputMode.TRACKPAD
     val toggleInputMode = { viewModel.setInputMode(if (trackpad) InputMode.TOUCH else InputMode.TRACKPAD) }
     var shortcutsOpen by remember { mutableStateOf(false) }
+    var securityDetails by remember { mutableStateOf(false) }
     val items = @Composable {
         leading()
+        // Comes in as the "Not Secure" banner goes, and stays: the warning without covering the picture.
+        AnimatedVisibility(state.isNotSecure && !state.notSecureBanner, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+            IconButton(onClick = { securityDetails = true }) {
+                Icon(Icons.Filled.LockOpen, contentDescription = stringResource(R.string.not_secure), tint = MaterialTheme.colorScheme.error)
+            }
+        }
         if (fits > 0) {
             IconToggleButton(checked = keyboardShown, onCheckedChange = { onKeyboard() }) {
                 Icon(Icons.Filled.Keyboard, contentDescription = stringResource(R.string.keyboard))
@@ -279,6 +294,7 @@ private fun StripItems(
         )
         trailing()
     }
+    if (securityDetails && state.isNotSecure) NotSecureDialog(onDismiss = { securityDetails = false })
     // Scrolls rather than clips if a cutout or an odd window still leaves too little room.
     if (vertical) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp)) { items() }
@@ -287,12 +303,25 @@ private fun StripItems(
     }
 }
 
+/** What "Not Secure" means, from the strip's open lock. The banner it replaces had no actions either. */
+@Composable
+private fun NotSecureDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.LockOpen, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+        title = { Text(stringResource(R.string.not_secure)) },
+        text = { Text(stringResource(R.string.not_secure_details)) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+    )
+}
+
 /**
  * The folded strip: a small button on the edge that fades after a few seconds, so little is left
- * over the picture. Not with TalkBack, which cannot find a button by sight.
+ * over the picture. Not with TalkBack, which cannot find a button by sight. On a session without
+ * encryption an error dot on it, which does not fade, keeps the warning in sight.
  */
 @Composable
-private fun ControlsHandle(edge: ControlsEdge, onShow: () -> Unit, modifier: Modifier) {
+private fun ControlsHandle(edge: ControlsEdge, notSecure: Boolean, onShow: () -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     // TalkBack can be turned on while the handle shows (for example with the volume key shortcut).
     var touchExploration by remember { mutableStateOf(false) }
@@ -309,18 +338,23 @@ private fun ControlsHandle(edge: ControlsEdge, onShow: () -> Unit, modifier: Mod
         faded = true
     }
     val alpha by animateFloatAsState(if (faded && !touchExploration) 0.35f else 1f, label = "handle")
-    Surface(
-        onClick = onShow,
-        modifier = modifier.alpha(alpha),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        // A faded handle must still stand out on a black desktop.
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 6.dp,
-    ) {
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            EdgeArrow(edge, stringResource(R.string.show_controls), inward = true)
+    val description = stringResource(if (notSecure) R.string.show_controls_not_secure else R.string.show_controls)
+    Box(modifier) {
+        Surface(
+            onClick = onShow,
+            modifier = Modifier.alpha(alpha),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            // A faded handle must still stand out on a black desktop.
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shadowElevation = 6.dp,
+        ) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                EdgeArrow(edge, description, inward = true)
+            }
         }
+        // On the round handle's rim at the upper trailing corner, where Material puts a badge.
+        if (notSecure) Badge(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(8.dp))
     }
 }
 

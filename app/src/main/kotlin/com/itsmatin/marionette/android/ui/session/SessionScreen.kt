@@ -2,6 +2,9 @@ package com.itsmatin.marionette.android.ui.session
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -70,7 +73,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -93,6 +99,7 @@ import com.itsmatin.marionette.android.vnc.DisconnectReason
 import com.itsmatin.marionette.android.vnc.HelpTopic
 import com.itsmatin.marionette.android.vnc.RecoveryAction
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -398,13 +405,8 @@ private fun StatusBanner(state: SessionUiState, onDismiss: () -> Unit, onDismiss
         Notice(stringResource(R.string.password_not_saved_title), stringResource(R.string.password_not_saved), onDismissPasswordNotice)
     }
     val status = state.status
-    val notSecure = status == SessionStatus.Connected && !state.isEncrypted
-    if (status !is SessionStatus.Reconnecting && !notSecure) return
-    Row(
-        Modifier.fillMaxWidth().padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-    ) {
-        if (status is SessionStatus.Reconnecting) {
+    if (status is SessionStatus.Reconnecting) {
+        Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
             Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.inverseSurface) {
                 Text(
                     stringResource(R.string.reconnecting, status.attempt, status.of),
@@ -413,22 +415,41 @@ private fun StatusBanner(state: SessionUiState, onDismiss: () -> Unit, onDismiss
                 )
             }
         }
-        if (notSecure) {
-            // Plain VNC is never encrypted; Apple's protocol is (docs/SPEC.md).
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
-                // A colour with changed alpha is not a theme role, so Surface cannot pick its content colour.
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-            ) {
-                Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.LockOpen, contentDescription = null, Modifier.size(16.dp))
-                    Text(stringResource(R.string.not_secure), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelMedium)
-                }
-            }
+    }
+    // Plain VNC is never encrypted; Apple's protocol is (docs/SPEC.md). Shown in full for a few
+    // seconds, then it fades out and the strip's open lock keeps the warning off the picture.
+    AnimatedVisibility(state.isNotSecure && state.notSecureBanner, enter = fadeIn(), exit = fadeOut()) {
+        Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+            NotSecureChip()
         }
     }
 }
+
+@Composable
+private fun NotSecureChip() {
+    val label = stringResource(R.string.not_secure)
+    // Read out once: a live region speaks when its text changes, not reliably when it appears.
+    var announced by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(ANNOUNCE_DELAY_MS)
+        announced = true
+    }
+    Surface(
+        Modifier.clearAndSetSemantics {
+            contentDescription = if (announced) label else ""
+            liveRegion = LiveRegionMode.Polite
+        },
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.errorContainer,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.LockOpen, contentDescription = null, Modifier.size(18.dp))
+            Text(label, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+private const val ANNOUNCE_DELAY_MS = 300L
 
 @Composable
 private fun Notice(title: String, message: String, onDismiss: () -> Unit) {

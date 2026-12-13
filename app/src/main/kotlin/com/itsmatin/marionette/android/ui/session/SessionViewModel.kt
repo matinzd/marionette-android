@@ -114,8 +114,13 @@ data class SessionUiState(
     val controlsCollapsed: Boolean = false,
     /** The gesture hints have not been put away yet, on any session. */
     val gestureHintsDue: Boolean = false,
+    /** "Not Secure" still shows as a banner; after it, an icon on the strip says it. */
+    val notSecureBanner: Boolean = false,
 ) {
     val acceptsInput: Boolean get() = status == SessionStatus.Connected && computer?.config?.viewOnly != true
+
+    /** Connected without encryption: the screen says "Not Secure" for as long as this holds. */
+    val isNotSecure: Boolean get() = status == SessionStatus.Connected && !isEncrypted
 }
 
 /**
@@ -145,6 +150,8 @@ class SessionViewModel(
     private val saveThumbnail: (Bitmap) -> Unit = {},
     /** Keeps the zoom mode and other choices made on the session screen for the next session. */
     private val choices: SessionChoices = SessionChoices.None,
+    /** TalkBack is on: the "Not Secure" banner stays longer, so there is time to hear it. */
+    private val touchExploration: () -> Boolean = { false },
     /** Connects one rung of the ladder; tests replace the network. */
     private val rung: suspend (Computer, Backend, RungRequest, ConnectionPrompts) -> RemoteConnection = ::connectRung,
 ) : ViewModel() {
@@ -193,6 +200,9 @@ class SessionViewModel(
     private var declinedUnencrypted = false
     private var acceptedChoice: SessionChoice? = null
     private var promptCancelled = false
+
+    /** The "Not Secure" banner shows once a session; a reconnection keeps the icon only. */
+    private var notSecureBannerShown = false
 
     /** Connect Anyway: a Mac that proved its identity before need not prove it this time. */
     private var allowUnverified = false
@@ -389,6 +399,7 @@ class SessionViewModel(
                 unencryptedFallback = fellBack,
             )
         }
+        if (!session.isEncrypted && !notSecureBannerShown) showNotSecureBanner()
 
         keepTypedCredentials(computer, outcome.usesOwnProtocol)
         _uiState.update { it.copy(hasLoginPassword = known.password != null && outcome.usesOwnProtocol) }
@@ -406,6 +417,16 @@ class SessionViewModel(
             secrets.setMark(computer, SecretStore.Mark.PROVEN_IDENTITY)
         }
         if (session.isEncrypted) secrets.setMark(computer, SecretStore.Mark.ENCRYPTED_BEFORE)
+    }
+
+    /** The full warning first, so it is seen; then it moves to the strip, off the picture. */
+    private fun showNotSecureBanner() {
+        notSecureBannerShown = true
+        _uiState.update { it.copy(notSecureBanner = true) }
+        viewModelScope.launch {
+            delay(if (touchExploration()) NOT_SECURE_BANNER_TALKBACK_MS else NOT_SECURE_BANNER_MS)
+            _uiState.update { it.copy(notSecureBanner = false) }
+        }
     }
 
     /**
@@ -916,6 +937,12 @@ class SessionViewModel(
 
         /** How long a two-finger tap waits for a second one; Android's double-tap timeout. */
         const val DOUBLE_TAP_MS = 300L
+
+        /** How long "Not Secure" shows in full after connecting. */
+        const val NOT_SECURE_BANNER_MS = 4_000L
+
+        /** The same with TalkBack on: long enough to hear it and find it by touch. */
+        const val NOT_SECURE_BANNER_TALKBACK_MS = 10_000L
     }
 }
 

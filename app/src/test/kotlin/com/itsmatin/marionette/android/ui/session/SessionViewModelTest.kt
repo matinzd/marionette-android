@@ -308,4 +308,70 @@ class SessionViewModelTest {
         assertEquals("no attempt after the grace period", 2, attempts)
         assertEquals(SessionStatus.Connecting, viewModel.uiState.value.status)
     }
+
+    /** A plain VNC session, agreed to on first contact. */
+    private suspend fun TestScope.plainVncSession(talkBack: Boolean = false, remote: FakeRemote = FakeRemote(false, false)): Pair<SessionViewModel, Computer> {
+        val computer = repository.add("Linux", ComputerConfig(host = "linux.local"))
+        val viewModel = SessionViewModel(repository, testSecrets(folder.root), clipboard, computer.id, touchExploration = { talkBack }) { _, backend, _, _ ->
+            if (backend == Backend.APPLE) throw ConnectionException(ConnectionFailure.OtherProtocol("RFB 003.008")) else remote
+        }
+        viewModel.uiState.first { it.unencryptedWarning != null }
+        viewModel.answerUnencrypted(true)
+        viewModel.uiState.first { it.status == SessionStatus.Connected }
+        return viewModel to computer
+    }
+
+    /** "Not Secure" shows in full for a few seconds, then only as the strip's icon, which stays. */
+    @Test
+    fun theNotSecureBannerGivesWayToTheIcon() = runTest {
+        val (viewModel, computer) = plainVncSession()
+        assertTrue(viewModel.uiState.value.isNotSecure)
+        assertTrue(viewModel.uiState.value.notSecureBanner)
+        advanceTimeBy(SessionViewModel.NOT_SECURE_BANNER_MS - 1)
+        assertTrue(viewModel.uiState.value.notSecureBanner)
+        advanceTimeBy(2)
+        assertFalse(viewModel.uiState.value.notSecureBanner)
+        assertTrue("the icon stays", viewModel.uiState.value.isNotSecure)
+        settled(computer)
+    }
+
+    /** With TalkBack on, the banner stays long enough to be heard and found. */
+    @Test
+    fun theNotSecureBannerStaysLongerWithTalkBack() = runTest {
+        val (viewModel, computer) = plainVncSession(talkBack = true)
+        advanceTimeBy(SessionViewModel.NOT_SECURE_BANNER_MS + 1)
+        assertTrue(viewModel.uiState.value.notSecureBanner)
+        advanceTimeBy(SessionViewModel.NOT_SECURE_BANNER_TALKBACK_MS - SessionViewModel.NOT_SECURE_BANNER_MS)
+        assertFalse(viewModel.uiState.value.notSecureBanner)
+        assertTrue(viewModel.uiState.value.isNotSecure)
+        settled(computer)
+    }
+
+    /** A reconnection keeps the icon but does not show the banner again. */
+    @Test
+    fun aReconnectionDoesNotShowTheNotSecureBannerAgain() = runTest {
+        val remote = FakeRemote(isEncrypted = false, isServerAuthenticated = false)
+        val (viewModel, computer) = plainVncSession(remote = remote)
+        settled(computer)
+        advanceTimeBy(SessionViewModel.NOT_SECURE_BANNER_MS + 1)
+        remote.endHandler!!.invoke(DisconnectReason.ConnectionLost("gone"))
+        assertFalse("no icon while reconnecting", viewModel.uiState.value.isNotSecure)
+        val again = viewModel.uiState.first { it.status == SessionStatus.Connected }
+        assertTrue(again.isNotSecure)
+        assertFalse(again.notSecureBanner)
+    }
+
+    /** An encrypted session shows neither the banner nor the icon. */
+    @Test
+    fun anEncryptedSessionIsNotFlagged() = runTest {
+        val secrets = testSecrets(folder.root)
+        val computer = repository.add("Studio", ComputerConfig(host = "studio.local", backend = Backend.APPLE))
+        val viewModel = session(computer, secrets, apple = { FakeRemote(isEncrypted = true, isServerAuthenticated = true) })
+        val state = viewModel.uiState.first { it.status == SessionStatus.Connected }
+        assertFalse(state.isNotSecure)
+        assertFalse(state.notSecureBanner)
+        settled(computer)
+        advanceTimeBy(SessionViewModel.NOT_SECURE_BANNER_TALKBACK_MS)
+        assertFalse(viewModel.uiState.value.notSecureBanner)
+    }
 }

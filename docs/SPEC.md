@@ -312,8 +312,10 @@ Key facts for the port:
    ZRLE / Tight-or-zlib (pick the smallest set that covers TigerVNC and the Linux test VMs).
 5. Connection ladder rules that keep security: non-Mac version line goes to VNC; SRP server-proof
    failure stops; a saved password never goes to the VNC rung, except on first contact when the
-   version line says the server is not a Mac (then VNC is its own protocol); "proved identity" and "was encrypted" marks block plainer rungs; "Not Secure" label
-   on unencrypted sessions.
+   version line says the server is not a Mac (then VNC is its own protocol); "proved identity" and "was encrypted" marks block plainer rungs; "Not Secure" warning
+   on unencrypted sessions: a banner for 4 s after connect (10 s with TalkBack), then an open-lock
+   icon on the control strip that explains the risk when tapped, and an error dot on the folded
+   handle.
    *Where Android is stricter than iOS (from the review of phase 3). The goal: something on the
    network cannot remove the encryption, or get a saved password, unless the person sees a clear
    warning and agrees. The version line, the security types and ServerInit's `SetEncryption` bit
