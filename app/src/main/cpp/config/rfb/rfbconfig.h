@@ -1,6 +1,9 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
+ * Based on the iOS app's CLibVNCClient/config/rfb/rfbconfig.h, Copyright © 2026 Turing Software, LLC
+ * (GPL-3.0-or-later).
+ *
  * Build configuration for LibVNCClient on Android (bionic, NDK), written by hand in place of the
  * file that upstream's CMake build makes from include/rfb/rfbconfig.h.cmakein. Upstream's CMake
  * build is not used: it also builds the server and examples, and some of its checks run programs,

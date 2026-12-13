@@ -39,6 +39,12 @@ What the built-in crypto cannot do (its MD5, AES and Diffie-Hellman functions fa
 - VeNCrypt and Anonymous TLS (TLS-wrapped VNC, offered by TigerVNC and others).
 - Apple's Diffie-Hellman login (type 30) and UltraVNC MSLogon through LibVNCClient.
 
+LibVNCClient picks the first security type the server offers that it can handle. Without TLS it
+never picks VeNCrypt or Anonymous TLS. It does pick Apple DH (30) or MSLogon II whenever the client
+has a `GetCredential` callback, and those logins then fail here. So the session code must not set
+`GetCredential`, or must limit the client to None and VNC Authentication with
+`SetClientAuthSchemes`.
+
 To add them later, build OpenSSL 3 for the two ABIs (the iOS app builds it from a pinned
 submodule) and switch `crypto_included.c`, `d3des.c`, `sha1.c` and `tls_none.c` to
 `crypto_openssl.c` and `tls_openssl.c`. To add Tight, give LibVNCClient a `tjDecompress` that uses
