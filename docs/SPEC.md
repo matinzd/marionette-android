@@ -21,38 +21,38 @@ the Keychain. It collects no data and has no server of its own (`Docs/privacy-po
 | # | Feature | Where in the reference repo |
 |---|---|---|
 | F1 | Library of saved computers (grid of cards with last-frame thumbnail, "Connected 5 min ago" / "Never connected", "On this network" mark). Connect, Edit, Duplicate, Delete. | `App/Marionette/Library/LibraryView.swift`, `App/Marionette/Library/ComputerCard.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/LibraryModel.swift` |
-| F2 | Bonjour discovery of `_rfb._tcp` services; unsaved ones show in an "On This Network" section with Connect and Add. Handles "Local Network Access Is Off". | `Packages/MarionetteKit/Sources/MarionetteKit/BonjourDiscovery.swift`, `LibraryView.swift` |
-| F3 | Computer editor: Address (parses `user@host:port`, `vnc://`, `[v6]:port`), Name, User Name, Password, Password Security, Connection (Mode, Port, View Only, SSH tunnel), Display (Computer's Displays / Fit This Device, Retina, Secondary Display, Quality), Play Sound, Share Clipboard. Address `demo` opens the built-in demo. | `App/Marionette/Editor/ComputerEditorView.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/ComputerEditorModel.swift`, `ComputerConfiguration.swift` |
+| F2 | Bonjour discovery of `_rfb._tcp` services; unsaved ones show in an "On This Network" section with Connect and Add. Handles "Local Network Access Is Off". | `Packages/MarionetteKit/Sources/MarionetteKit/BonjourDiscovery.swift`, `App/Marionette/Library/LibraryView.swift` |
+| F3 | Computer editor: Address (parses `user@host:port`, `vnc://`, `[v6]:port`), Name, User Name, Password, Password Security, Connection (Mode, Port, View Only, SSH tunnel), Display (Computer's Displays / Fit This Device, Retina, Secondary Display, Quality), Play Sound, Share Clipboard. Address `demo` opens the built-in demo. | `App/Marionette/Editor/ComputerEditorView.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/ComputerEditorModel.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/ComputerConfiguration.swift` |
 | F4 | Connection ladder: High Performance, then Standard, then plain VNC; strict rules so a fallback never weakens security. | `Packages/MarionetteKit/Sources/MarionetteKit/ConnectionLadder.swift`, `Docs/architecture.md` |
 | F5 | Apple Screen Sharing back end: logins (SRP type 36, DH type 30, VNC password type 2), record layer, session select, Standard mode (zlib Full, `0x3f3` Adaptive), layouts, cursor shapes, heartbeat. | `Packages/AppleScreenSharing/Sources/ARDCrypto/*`, `Packages/AppleScreenSharing/Sources/ARDProtocol/*`, `Packages/AppleScreenSharing/Sources/AppleScreenSharing/*` |
-| F6 | High Performance mode: virtual displays (`0x1d`), media offer (`0x1c`), SRTP video and sound, RTCP/rate reports, loss recovery, HDR, up to two displays. | `Packages/AppleScreenSharing/Sources/ARDProtocol/MediaNegotiation.swift`, `RTP.swift`, `VideoDepacketizer.swift`, `ReorderBuffer.swift`, `ReceiveBandwidthEstimator.swift`, `Packages/AppleScreenSharing/Sources/AppleScreenSharing/MediaStream.swift`, `Packages/SwiftSRTP`, `Packages/RemoteDesktopDecode/Sources/RemoteDesktopDecode/*` |
-| F7 | Plain VNC back end (any server), Full or Adaptive quality (client lowers JPEG quality, then colour depth). | `Packages/SwiftVNCClient/Sources/SwiftVNCClient/VNCClient.swift`, `VNCQuality.swift`, `Packages/SwiftVNCClient/Sources/VNCBackend/VNCBackend.swift` |
-| F8 | SSH tunnel (password, keyboard-interactive, public key; host key check, known hosts). | `Packages/RemoteDesktopTransport/Sources/RemoteDesktopTransport/SSHConnection.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/SSHAccess.swift`, `KnownHosts.swift`, `App/Marionette/SSHKeys/KnownHostsView.swift` |
-| F9 | SSH key manager: new key (Ed25519; ECDSA 256/384/521; RSA 1024–4096, default 3072), import, Secure Enclave P-256 key, copy public key, passphrase. | `Packages/MarionetteKit/Sources/MarionetteKit/SSHKeys.swift`, `SSHKeyFormModel.swift`, `HardwareKeys.swift`, `App/Marionette/SSHKeys/SSHKeysView.swift` |
-| F10 | Files sheet: send files (Apple file transfer `0x22`, to `~/Downloads`), browse/upload/download over SFTP ("Sign In over SSH"), transfer list with progress and cancel. Received files go to the app's Documents folder. | `App/Marionette/Session/FilesSheet.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/FileAccess.swift`, `TransferQueue.swift`, `Packages/RemoteDesktopTransport/Sources/RemoteDesktopTransport/SFTPFileTransfer.swift`, `Packages/AppleScreenSharing/Sources/AppleScreenSharing/ARDFileTransfers.swift` |
-| F11 | Drag files into and out of the Mac. | `App/Marionette/Session/FileDropHandler.swift`, `RemoteDragWell.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/FileDrags.swift`, `Packages/AppleScreenSharing/Sources/AppleScreenSharing/ARDFileDrags.swift` |
-| F12 | Clipboard sharing: modes "When You Paste" (default), Automatic, Off. Paste control: From Clipboard, Password…, Login Password. | `Packages/MarionetteKit/Sources/MarionetteKit/ClipboardBridge.swift`, `ClipboardConversion.swift`, `Packages/AppleScreenSharing/Sources/ARDProtocol/PasteboardArchive.swift`, `App/Marionette/Session/PasteControl.swift`, `PasswordEntryBar.swift` |
-| F13 | Input: Touch mode (finger is the pointer) and Trackpad mode (relative cursor); tap, long-press for right click/drag, two-finger scroll with momentum, pinch/rotate/smart zoom/swipe forwarded as Mac gestures; macOS 27.3+ real touches (`0x26`); hardware keyboard, mouse, Pencil. | `Packages/RemoteDesktopInteraction/Sources/RemoteDesktopInteraction/GestureEngine.swift`, `PointerInterpreter.swift`, `DirectTouchInterpreter.swift`, `ViewportModel.swift`, `App/Marionette/Session/InputCaptureView.swift`, `Packages/AppleScreenSharing/Sources/ARDProtocol/DigitizerReport.swift` |
-| F14 | Keyboard: system keyboard with a bar of Mac keys (latching modifiers: tap = next key, tap again = lock, third tap = off; Esc, Tab, arrows, function keys); a full Mac keyboard drawn by the app with a trackpad beside it. | `App/Marionette/Session/KeyboardAccessory.swift`, `KeyCaps.swift`, `MacKeyboardView.swift`, `InputDeck.swift`, `Packages/RemoteDesktopInteraction/Sources/RemoteDesktopInteraction/KeyTranslator.swift`, `ModifierLatch.swift`, `MacKeyboardLayout.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/DeckLayout.swift` |
+| F6 | High Performance mode: virtual displays (`0x1d`), media offer (`0x1c`), SRTP video and sound, RTCP/rate reports, loss recovery, HDR, up to two displays. | `Packages/AppleScreenSharing/Sources/ARDProtocol/MediaNegotiation.swift`, `Packages/AppleScreenSharing/Sources/ARDProtocol/RTP.swift`, `Packages/AppleScreenSharing/Sources/ARDProtocol/VideoDepacketizer.swift`, `Packages/AppleScreenSharing/Sources/ARDProtocol/ReorderBuffer.swift`, `Packages/AppleScreenSharing/Sources/ARDProtocol/ReceiveBandwidthEstimator.swift`, `Packages/AppleScreenSharing/Sources/AppleScreenSharing/MediaStream.swift`, `Packages/SwiftSRTP`, `Packages/RemoteDesktopDecode/Sources/RemoteDesktopDecode/*` |
+| F7 | Plain VNC back end (any server), Full or Adaptive quality (client lowers JPEG quality, then colour depth). | `Packages/SwiftVNCClient/Sources/SwiftVNCClient/VNCClient.swift`, `Packages/SwiftVNCClient/Sources/SwiftVNCClient/VNCQuality.swift`, `Packages/SwiftVNCClient/Sources/VNCBackend/VNCBackend.swift` |
+| F8 | SSH tunnel (password, keyboard-interactive, public key; host key check, known hosts). | `Packages/RemoteDesktopTransport/Sources/RemoteDesktopTransport/SSHConnection.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/SSHAccess.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/KnownHosts.swift`, `App/Marionette/SSHKeys/KnownHostsView.swift` |
+| F9 | SSH key manager: new key (Ed25519; ECDSA 256/384/521; RSA 1024–4096, default 3072), import, Secure Enclave P-256 key, copy public key, passphrase. | `Packages/MarionetteKit/Sources/MarionetteKit/SSHKeys.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/SSHKeyFormModel.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/HardwareKeys.swift`, `App/Marionette/SSHKeys/SSHKeysView.swift` |
+| F10 | Files sheet: send files (Apple file transfer `0x22`, to `~/Downloads`), browse/upload/download over SFTP ("Sign In over SSH"), transfer list with progress and cancel. Received files go to the app's Documents folder. | `App/Marionette/Session/FilesSheet.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/FileAccess.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/TransferQueue.swift`, `Packages/RemoteDesktopTransport/Sources/RemoteDesktopTransport/SFTPFileTransfer.swift`, `Packages/AppleScreenSharing/Sources/AppleScreenSharing/ARDFileTransfers.swift` |
+| F11 | Drag files into and out of the Mac. | `App/Marionette/Session/FileDropHandler.swift`, `App/Marionette/Session/RemoteDragWell.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/FileDrags.swift`, `Packages/AppleScreenSharing/Sources/AppleScreenSharing/ARDFileDrags.swift` |
+| F12 | Clipboard sharing: modes "When You Paste" (default), Automatic, Off. Paste control: From Clipboard, Password…, Login Password. | `Packages/MarionetteKit/Sources/MarionetteKit/ClipboardBridge.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/ClipboardConversion.swift`, `Packages/AppleScreenSharing/Sources/ARDProtocol/PasteboardArchive.swift`, `App/Marionette/Session/PasteControl.swift`, `App/Marionette/Session/PasswordEntryBar.swift` |
+| F13 | Input: Touch mode (finger is the pointer) and Trackpad mode (relative cursor); tap, long-press for right click/drag, two-finger scroll with momentum, pinch/rotate/smart zoom/swipe forwarded as Mac gestures; macOS 27.3+ real touches (`0x26`); hardware keyboard, mouse, Pencil. | `Packages/RemoteDesktopInteraction/Sources/RemoteDesktopInteraction/GestureEngine.swift`, `Packages/RemoteDesktopInteraction/Sources/RemoteDesktopInteraction/PointerInterpreter.swift`, `Packages/RemoteDesktopInteraction/Sources/RemoteDesktopInteraction/DirectTouchInterpreter.swift`, `Packages/RemoteDesktopInteraction/Sources/RemoteDesktopInteraction/ViewportModel.swift`, `App/Marionette/Session/InputCaptureView.swift`, `Packages/AppleScreenSharing/Sources/ARDProtocol/DigitizerReport.swift` |
+| F14 | Keyboard: system keyboard with a bar of Mac keys (latching modifiers: tap = next key, tap again = lock, third tap = off; Esc, Tab, arrows, function keys); a full Mac keyboard drawn by the app with a trackpad beside it. | `App/Marionette/Session/KeyboardAccessory.swift`, `App/Marionette/Session/KeyCaps.swift`, `App/Marionette/Session/MacKeyboardView.swift`, `App/Marionette/Session/InputDeck.swift`, `Packages/RemoteDesktopInteraction/Sources/RemoteDesktopInteraction/KeyTranslator.swift`, `Packages/RemoteDesktopInteraction/Sources/RemoteDesktopInteraction/ModifierLatch.swift`, `Packages/RemoteDesktopInteraction/Sources/RemoteDesktopInteraction/MacKeyboardLayout.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/DeckLayout.swift` |
 | F15 | Shortcut menu (Spotlight, App Switcher, Mission Control, Force Quit, Lock Screen, Copy/Paste/Undo, screenshots, ...). | `Packages/RemoteDesktopInteraction/Sources/RemoteDesktopInteraction/ShortcutCatalog.swift`, `App/Marionette/Session/ControlStrip.swift` |
-| F16 | Displays: Fit This Device (virtual display sized to the pane, debounced), Scale to Fit / Actual Size zoom, pick a Mac display, second display in its own window (iPad), external monitor (mirrored / external only / both). | `Packages/RemoteDesktopInteraction/Sources/RemoteDesktopInteraction/VirtualDisplaySizer.swift`, `ViewportModel.swift`, `App/Marionette/Session/ExternalDisplayController.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/ExternalDisplay.swift`, `ControlStrip.swift` |
-| F17 | Curtain mode (Mac's screen shows a padlock; Standard mode with Remote Management only). | `Packages/AppleScreenSharing/Sources/ARDProtocol/Curtain.swift`, `ControlStrip.swift` |
+| F16 | Displays: Fit This Device (virtual display sized to the pane, debounced), Scale to Fit / Actual Size zoom, pick a Mac display, second display in its own window (iPad), external monitor (mirrored / external only / both). | `Packages/RemoteDesktopInteraction/Sources/RemoteDesktopInteraction/VirtualDisplaySizer.swift`, `Packages/RemoteDesktopInteraction/Sources/RemoteDesktopInteraction/ViewportModel.swift`, `App/Marionette/Session/ExternalDisplayController.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/ExternalDisplay.swift`, `App/Marionette/Session/ControlStrip.swift` |
+| F17 | Curtain mode (Mac's screen shows a padlock; Standard mode with Remote Management only). | `Packages/AppleScreenSharing/Sources/ARDProtocol/Curtain.swift`, `App/Marionette/Session/ControlStrip.swift` |
 | F18 | Prompts: sign in (with "Remember Password"), verify server / changed host key, choose how to connect (ask console user / log in as yourself), key passphrase, keyboard-interactive. | `App/Marionette/Session/PromptSheets.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/PromptBroker.swift`, `Packages/RemoteDesktopCore/Sources/RemoteDesktopCore/Prompts.swift` |
 | F19 | Errors with recovery actions (Retry, Edit Credentials, Edit Connection, Open Settings, Connect with Standard Mode, Connect without Tunnel, Connect without Verifying, Help). | `Packages/RemoteDesktopCore/Sources/RemoteDesktopCore/Errors.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/Presentation.swift`, `App/Marionette/Session/ConnectingViews.swift` |
-| F20 | Resilience: automatic reconnect (4 tries, 1 s doubling to 8 s, 50 % jitter), High Performance to Standard on bad network, background grace period then clean end and reconnect on return. | `Packages/MarionetteKit/Sources/MarionetteKit/SessionSupport.swift` (`ReconnectionPolicy`), `SessionModel.swift`, `App/Marionette/MarionetteApp.swift` |
-| F21 | Secrets: passwords per computer address, SSH keys app-wide; options "Require Face ID", "Include in Encrypted Backups", "Include in iCloud Keychain" (keys only). Marks for "proved identity" and "was encrypted" per address. | `Packages/MarionetteKit/Sources/MarionetteKit/SecretProtection.swift`, `KeychainSecretStore.swift`, `Platform.swift` |
+| F20 | Resilience: automatic reconnect (4 tries, 1 s doubling to 8 s, 50 % jitter), High Performance to Standard on bad network, background grace period then clean end and reconnect on return. | `Packages/MarionetteKit/Sources/MarionetteKit/SessionSupport.swift` (`ReconnectionPolicy`), `Packages/MarionetteKit/Sources/MarionetteKit/SessionModel.swift`, `App/Marionette/MarionetteApp.swift` |
+| F21 | Secrets: passwords per computer address, SSH keys app-wide; options "Require Face ID" (or Touch ID / Optic ID / Passcode, by device), "Include in Encrypted Backups", "Include in iCloud Keychain" (keys only). Marks for "proved identity" and "was encrypted" per address. | `Packages/MarionetteKit/Sources/MarionetteKit/SecretProtection.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/KeychainSecretStore.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/Platform.swift` |
 | F22 | Settings: Default Input, Natural Scrolling, Trackpad Speed (0.5–2), Secondary Display Position, Clipboard Sharing, Version, Licences. | `App/Marionette/Settings/SettingsView.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/SessionUIState.swift` (`SessionPreferences`) |
 | F23 | Help sheets ("How to Turn On Screen Sharing", "...Remote Login", local network, High Performance needs, dragging files). | `App/Marionette/Library/HelpSheet.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/Presentation.swift` (`HelpTopic`) |
-| F24 | Demo computer on a simulated back end (also used by UI tests and screenshots). | `Packages/RemoteDesktopCore/Sources/RemoteDesktopSimulated/*`, `Packages/MarionetteKit/Sources/MarionetteKit/Scenarios.swift`, `ComputerConfiguration.swift` (`.demo`) |
-| F25 | Support: review prompt after 5 sessions, one-time donation (`llc.turing.Marionette.one_time_donation`) after 10, confetti. | `Packages/MarionetteKit/Sources/MarionetteKit/SupportPrompts.swift`, `App/Marionette/Platform/Donations.swift`, `App/Marionette/Library/SupportSheet.swift`, `App/Marionette/Shared/ConfettiView.swift` |
-| F26 | iPhone Duo (foldable) layouts: laptop pose puts the input deck below the fold. | `App/Marionette/Session/FoldContext.swift`, `SessionArrangement.swift` |
-| F27 | Hardware keyboard menu commands (iPad). | `App/Marionette/MarionetteCommands.swift` |
+| F24 | Demo computer on a simulated back end (also used by UI tests and screenshots). | `Packages/RemoteDesktopCore/Sources/RemoteDesktopSimulated/*`, `Packages/MarionetteKit/Sources/MarionetteKit/Scenarios.swift`, `Packages/MarionetteKit/Sources/MarionetteKit/ComputerConfiguration.swift` (`.demo`) |
+| F25 | Support: review prompt after 5 sessions or days of use, one-time donation (`llc.turing.Marionette.one_time_donation`) after 10 (counted again after "later"), confetti. | `Packages/MarionetteKit/Sources/MarionetteKit/SupportPrompts.swift`, `App/Marionette/Platform/Donations.swift`, `App/Marionette/Library/SupportSheet.swift`, `App/Marionette/Shared/ConfettiView.swift` |
+| F26 | iPhone Duo (foldable) layouts: laptop pose puts the input deck below the fold. | `App/Marionette/Session/FoldContext.swift`, `App/Marionette/Session/SessionArrangement.swift` |
+| F27 | Menu commands for a hardware keyboard: New Computer, Refresh, Settings, SSH Keys, and a Session menu (paste options, Scale to Fit, Actual Size, ...). | `App/Marionette/MarionetteCommands.swift` |
 
 ## 3. Screens and navigation
 
 Original (`App/Marionette/MarionetteApp.swift`): a `library` window group and a `session` window
 group. A session is shown full screen over the library. Several sessions can be open at once; opening
-a computer that already has a session brings that session back (`SessionStore.swift`).
+a computer that already has a session brings that session back (`Packages/MarionetteKit/Sources/MarionetteKit/SessionStore.swift`).
 
 Android (single activity, Compose Navigation):
 
@@ -93,7 +93,7 @@ mode). v1 keeps one open session at a time (see Open questions).
 - `ComputerConfiguration` (`Packages/MarionetteKit/Sources/MarionetteKit/ComputerConfiguration.swift`), stored as one JSON blob in a
   SwiftData `SavedComputer` row with columns `id` (unique UUID), `name`, `createdAt`,
   `lastConnected`, `lastModeRaw`, `configurationData`, `thumbnail` (external storage)
-  (`ComputerRepository.swift`). The library sorts by `createdAt` then `name`.
+  (`Packages/MarionetteKit/Sources/MarionetteKit/ComputerRepository.swift`). The library sorts by `createdAt` then `name`.
 - Fields: `id`, `name` (empty = show host), `host`, `port?` (nil = 5900), `backendID`
   (`appleScreenSharing` / `vnc` / `simulated`; it records what the computer was last found to speak),
   `username`, `mode` (automatic / highPerformance / standard), `quality` (adaptive / full), `display`
@@ -102,17 +102,17 @@ mode). v1 keeps one open session at a time (see Open questions).
   optional later fields `retina` (default true), `secondDisplay` (default false), `passwordStorage`.
 - Derived rules: High Performance is allowed only with no tunnel and not a known VNC server; audio and
   Fit This Device only in High Performance.
-- Session preferences in `UserDefaults` (`SessionUIState.swift`): keys `session.inputMode`,
+- Session preferences in `UserDefaults` (`Packages/MarionetteKit/Sources/MarionetteKit/SessionUIState.swift`): keys `session.inputMode`,
   `session.inputPanel`, `input.defaultPanel`, `session.dockedInputPanel`, `session.fullScreen`,
   `session.controlsCollapsed`, `input.naturalScrolling`, `input.pointerSpeed`, `clipboard.mode`,
   `session.accessoryPage`, `session.zoomMode`, `session.audioMuted`, `session.hdr`,
   `input.secondaryDisplayEdge`. Support counters use `support.*` keys.
 - Secrets in the Keychain, service `llc.turing.Marionette`, filed by kind and by address
-  (host, port, route), so a password never goes to a changed address (`Platform.swift`,
-  `KeychainSecretStore.swift`). Kinds: remote-desktop password, SSH password, SSH key, key passphrase,
+  (host, port, route), so a password never goes to a changed address (`Packages/MarionetteKit/Sources/MarionetteKit/Platform.swift`,
+  `Packages/MarionetteKit/Sources/MarionetteKit/KeychainSecretStore.swift`). Kinds: remote-desktop password, SSH password, SSH key, key passphrase,
   key metadata, "proven identity" mark, "was encrypted" mark.
 - Known hosts: `Application Support/Marionette/known_hosts.json`, entries `{host, port, key, added}`,
-  keyed by lower-case `host|port` (`KnownHosts.swift`).
+  keyed by lower-case `host|port` (`Packages/MarionetteKit/Sources/MarionetteKit/KnownHosts.swift`).
 - Received files: app Documents folder (visible in the Files app).
 
 ### 4.2 Android
@@ -139,8 +139,8 @@ mode). v1 keeps one open session at a time (see Open questions).
 The full, tested description is `Docs/protocol/apple-screen-sharing.md`. The byte layouts that doc
 does not give in full (layout `0x451`, `SetDisplayConfiguration 0x1d`, the port message, media offer
 `0x1c`, ViewerInfo `0x21`, the pasteboard archive) must be taken from the Swift sources in
-`Packages/AppleScreenSharing/Sources/ARDProtocol/` (`DisplayLayout.swift`, `MediaNegotiation.swift`,
-`ClientMessages.swift`, `ServerMessages.swift`, `PasteboardArchive.swift`, `Handshake.swift`). Port
+`Packages/AppleScreenSharing/Sources/ARDProtocol/` (`Packages/AppleScreenSharing/Sources/ARDProtocol/DisplayLayout.swift`, `Packages/AppleScreenSharing/Sources/ARDProtocol/MediaNegotiation.swift`,
+`Packages/AppleScreenSharing/Sources/ARDProtocol/ClientMessages.swift`, `Packages/AppleScreenSharing/Sources/ARDProtocol/ServerMessages.swift`, `Packages/AppleScreenSharing/Sources/ARDProtocol/PasteboardArchive.swift`, `Packages/AppleScreenSharing/Sources/ARDProtocol/Handshake.swift`). Port
 the unit-test fixtures in `Packages/AppleScreenSharing/Tests` with them.
 
 Key facts for the port:
@@ -158,11 +158,13 @@ Key facts for the port:
 - **SRP:** RFC 5054 4096-bit group, g = 5, SHA-512; U and I are both the account name;
   `x = H(salt ‖ H(":" ‖ PBKDF2-HMAC-SHA512(password, salt, iterations, 128)))`; option string
   `mda=SHA-512,replay_detection,kdf=SALTED-SHA512-PBKDF2`. About 156,250 PBKDF2 rounds: run on
-  `Dispatchers.Default`, it must take under ~1 s.
+  `Dispatchers.Default`, it must take under ~1 s. The **login key** after SRP is the first 16 bytes
+  of `SHA-256(K)`. It unwraps the rekey and seals the
+  session-select command 2 credentials.
 - **ClientInit:** `0xc1` (shared, session select, extended).
 - **Session select:** clear-text offer after ServerInit when the account is not the console user.
   Answer command 0 (ask the console user) or command 2 (log in as yourself, with an AES-128-ECB
-  credential block). Status 1 = declined, the viewer may answer again.
+  credential block under the login key). Status 1 = declined, the viewer may answer again.
 - **Prelude:** ViewerInfo, SetMode (control), AutoPasteboard (start), `SetEncryption 1`,
   `SetEncryption 2`. The rekey arrives as an update rectangle with encoding `0x44f` (36 bytes,
   AES-ECB under the login key).
@@ -170,8 +172,10 @@ Key facts for the port:
   ‖ filler ‖ SHA-1(sequence ‖ plaintext))`, max 65,520 bytes.
 - **Input:** `0x10` EncryptedInputEvent (one AES-128-ECB block under the record-layer key). Use flags
   `00` and no key code; keysyms are X11 (Command = `Super_L`, Option = `Meta_L`). Apple swaps pointer
-  button bits 1 and 2 versus RFB. Characters above U+FFFF go as two UTF-16 surrogate keysyms
-  (`0x0100D83D`, `0x0100DC4D`). Held keys do not repeat: send repeats from the client (225 ms, then
+  button bits 1 and 2 versus RFB. Fill the pointer block's "microseconds since the previous event"
+  field: with flags `00` the Mac uses it to detect double clicks. A character above U+FFFF goes as its
+  two UTF-16 surrogates, each as a keysym `0x01000000 + code unit` (for example 👍 is `0x0100D83D`,
+  `0x0100DC4D`). Held keys do not repeat: send repeats from the client (225 ms, then
   every 30 ms). Hold all input until 2.6 s after the handshake, and from a display change until 1 s
   after the new layout.
 - **Updates:** arm with `AutoFrameBufferUpdate 0x09` over the whole framebuffer at interval 0; re-arm
@@ -192,8 +196,7 @@ Key facts for the port:
   8 or 10-bit) or 123 (H.264); sound payload type 101, AAC-ELD without SBR, 480 samples per frame.
   The Mac resends nothing; one keyframe request per second; RTCP receiver reports must carry a real
   report block; `RCTL` bandwidth is a ceiling. Never ask for more than 3840 × 2160 pixels.
-- **Plain VNC:** RFB 3.8 with security None and VNC Authentication (DES) at minimum. LibVNCClient also
-  does Apple DH (30) against a Mac. On a Mac in plain RFB, `SetPixelFormat` takes only 16 or 32 bpp.
+- **Plain VNC:** RFB 3.8 with security None and VNC Authentication (DES) at minimum. On a Mac in plain RFB, `SetPixelFormat` takes only 16 or 32 bpp.
 - **Tunnel:** SSH `direct-tcpip` channel to `localhost:5900` when the SSH server is the computer
   itself, else to the computer's host. Tunnelled sessions are Standard only, without sound.
 
@@ -223,6 +226,15 @@ Key facts for the port:
 | Haptics | `HapticFeedback` / `View.performHapticFeedback`. |
 | SF Symbols | Material Symbols. |
 
+### Android permissions
+
+- `INTERNET`, `ACCESS_NETWORK_STATE`: connections.
+- `CHANGE_WIFI_MULTICAST_STATE`: hold a multicast lock while browsing for `_rfb._tcp`.
+- `USE_BIOMETRIC`: unlock protected secrets.
+- Local network access permission for newer target SDKs: to confirm (Open question 9).
+- No storage permission: files go through the Storage Access Framework and MediaStore.
+- v2 only, if chosen: `FOREGROUND_SERVICE` and a service type for long background sessions.
+
 ## 7. Proposed Android architecture
 
 - Kotlin 2.x, Jetpack Compose, Material 3, single activity, Navigation Compose.
@@ -250,7 +262,7 @@ Key facts for the port:
 - Theme: Material 3 with dynamic colour off by default, seed from the original accent colour
   (light: Display P3 0.752, 0.178, 0.228, about `#C02D3A` in sRGB; dark: P3 1.0, 0.45, 0.37, about
   `#FF735E`; convert exactly when making the theme). App name and icon: see Open questions.
-- English only (the original ships English only).
+- English only (every string catalog in the original has English and no other language).
 
 ## 8. Scope
 
@@ -265,7 +277,8 @@ Key facts for the port:
 4. Plain VNC for servers that are not Macs: RFB 3.8, security None and VNC password, Raw / CopyRect /
    ZRLE / Tight-or-zlib (pick the smallest set that covers TigerVNC and the Linux test VMs).
 5. Connection ladder rules that keep security: non-Mac version line goes to VNC; SRP server-proof
-   failure stops; "proved identity" and "was encrypted" marks block plainer rungs; "Not Secure" label
+   failure stops; a saved password never goes to the VNC rung, except on first contact when the
+   version line says the server is not a Mac (then VNC is its own protocol); "proved identity" and "was encrypted" marks block plainer rungs; "Not Secure" label
    on unencrypted sessions.
 6. Prompts: sign in with "Remember Password", choose how to connect, console user declined.
 7. Input: Touch mode and Trackpad mode (tap, double tap, long press = right click / drag, two-finger
@@ -280,6 +293,9 @@ Key facts for the port:
     clean end after ~25 s in the background.
 13. Settings screen (F22 minus Secondary Display Position) and Licences.
 14. Demo computer (simulated back end) for Play review and UI tests.
+
+**Limit of v1:** Full quality only and no SSH tunnel means v1 is in practice for a local network.
+The first Full-quality frame of a 2048 × 1536 screen was 5.8 MB compressed.
 
 ### v2
 
@@ -309,12 +325,13 @@ Key facts for the port:
 2. **Name, icon and colours.** May we use the name "Marionette", the icon (`App/Marionette/Resources/AppIcon.icon`,
    `Docs/images/icon.png`) and the accent colour? Is this an official port by Turing Software or a
    separate project that needs its own name and package id (the original id is `llc.turing.Marionette`)?
-3. **Is plain VNC enough for a Mac in v1?** A Mac reached by plain RFB offers DH (30) and, only if
-   turned on, VNC password (2); neither authenticates the Mac. This spec puts Apple Standard mode
+3. **Is plain VNC enough for a Mac in v1?** A Mac's logins other than SRP do not authenticate the
+   Mac: DH (30) and VNC password (2, only when turned on). We did not check which logins a Mac
+   offers to a client that answers `003.008`. This spec puts Apple Standard mode
    with SRP in v1 for that reason. Confirm, or accept a smaller v1 that is VNC-only with a "Not
    Secure" warning.
 4. **SSH discovery.** The README says discovery finds "Macs and SSH servers", and `Info.plist` lists
-   `_ssh._tcp`, but `BonjourDiscovery.swift` only browses `_rfb._tcp` in the code we read. Should the
+   `_ssh._tcp`, but `Packages/MarionetteKit/Sources/MarionetteKit/BonjourDiscovery.swift` only browses `_rfb._tcp` in the code we read. Should the
    Android app browse `_ssh._tcp` too, and for what?
 5. **HEVC 4:4:4 on Android.** Which target devices decode HEVC Range Extensions 4:4:4 in hardware? If
    almost none, is High Performance with H.264 (which freezes at the first lost packet until a
@@ -327,6 +344,8 @@ Key facts for the port:
 8. **Donations and review prompts.** Keep them on Android (Play Billing) or drop them?
 9. **Local network permission.** Confirm the exact Android permission and behaviour for our target
    SDK for mDNS and LAN connections, and the right text for the "Local Network Access Is Off" state.
-10. **Minimum Android version.** `minSdk 29` is proposed. Is a lower minimum needed?
-11. **Hardware for testing.** The reference was verified against macOS 15.6, 26 and 27 Macs and
+10. **Adaptive quality in v1?** Without the `0x3f3` decoder, v1 is slow over Wi-Fi with weak signal
+    and over the internet. Is that acceptable, or should Adaptive move into v1?
+11. **Minimum Android version.** `minSdk 29` is proposed. Is a lower minimum needed?
+12. **Hardware for testing.** The reference was verified against macOS 15.6, 26 and 27 Macs and
     Linux VNC servers (`Docs/test-machines.md`). Which Macs and Android devices will we test on?
