@@ -109,7 +109,7 @@ fun Modifier.remoteGestures(viewModel: SessionViewModel): Modifier = pointerInpu
                     GesturePhase.MOVING, GesturePhase.LONG_PRESSED -> viewModel.gesture { release() }
                     GesturePhase.TWO_PENDING ->
                         if (event.changes.first().uptimeMillis - twoStartTime < TWO_FINGER_TAP_MS) {
-                            viewModel.gesture { twoFingerTap(twoLast.view()) }
+                            viewModel.twoFingerTap(twoLast.view())
                         }
                     GesturePhase.SCROLLING -> viewModel.gesture { scrollEnded(); PointerMapper.Output(emptyList()) }
                     GesturePhase.ZOOMING -> viewModel.zoomEnded()

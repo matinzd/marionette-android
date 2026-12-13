@@ -98,4 +98,16 @@ class ViewportTest {
         assertEquals(ZoomMode.FIT, ZoomMode.of("free"))
         assertEquals(ZoomMode.FIT, ZoomMode.of(null))
     }
+
+    @Test
+    fun aDoubleTapZoomsInOnTheFingersAndBackOut() {
+        val viewport = landscape()
+        val focus = ViewPoint(700f, 300f)
+        val zoomed = viewport.toggledZoom(focus)
+        assertEquals(Viewport.TAP_ZOOM, zoomed.zoom)
+        assertEquals(viewport.toRemote(focus), zoomed.toRemote(focus))
+        assertEquals(ZoomMode.FIT, zoomed.toggledZoom(focus).mode)
+        // Filled, which is close to fitted here, still zooms in.
+        assertEquals(Viewport.TAP_ZOOM, landscape(ZoomMode.FILL).toggledZoom(focus).zoom)
+    }
 }

@@ -118,6 +118,13 @@ data class Viewport(
         return if (index < 0) ZoomMode.FIT else stops[(index + 1) % stops.size]
     }
 
+    /**
+     * A two-finger double tap: zoomed out (fitted, or filled when that is close to fitted), it
+     * zooms in on [focus], to [TAP_ZOOM] or actual size if that is closer; zoomed in, it fits.
+     */
+    fun toggledZoom(focus: ViewPoint): Viewport =
+        if (zoom > TAP_ZOOM_FROM) withMode(ZoomMode.FIT) else zoomedTo(max(TAP_ZOOM, actualSizeZoom).coerceAtMost(maxZoom), focus)
+
     fun pannedBy(delta: ViewPoint): Viewport = copy(offset = offset + delta).clamped()
 
     /** Pans as little as needed so that [point] is at least [margin] inside the view. */
@@ -167,5 +174,11 @@ data class Viewport(
 
         /** How close to a zoom stop a pinch must end to snap to it, as a share of the zoom. */
         const val SNAP = 0.06f
+
+        /** How far a two-finger double tap zooms in, at least. */
+        const val TAP_ZOOM = 2.5f
+
+        /** Above this zoom, a two-finger double tap zooms back out. */
+        const val TAP_ZOOM_FROM = 1.5f
     }
 }

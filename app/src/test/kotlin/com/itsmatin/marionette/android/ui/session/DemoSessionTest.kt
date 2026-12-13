@@ -10,14 +10,19 @@ import com.itsmatin.marionette.android.data.inMemoryDatabase
 import com.itsmatin.marionette.android.data.testRepository
 import com.itsmatin.marionette.android.data.testSecrets
 import com.itsmatin.marionette.android.input.InputMode
+import com.itsmatin.marionette.android.input.RemotePoint
 import com.itsmatin.marionette.android.input.ViewPoint
+import com.itsmatin.marionette.android.input.Viewport
 import com.itsmatin.marionette.android.input.ZoomMode
 import com.itsmatin.marionette.android.ui.MainDispatcherRule
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -101,6 +106,43 @@ class DemoSessionTest {
         viewModel.setFullScreen(false)
         viewModel.uiState.first { !it.fullScreen }
         assertEquals(listOf(ZoomMode.FIT, "collapsed true", ControlsEdge.LEFT, false), saved)
+        viewModel.disconnect()
+    }
+
+    @Test
+    fun aTwoFingerDoubleTapZoomsAndOneTapRightClicksAfterAWait() = runTest {
+        val demo = repository.add("Demo", ComputerConfig(host = "demo"))
+        val viewModel = SessionViewModel(
+            repository,
+            testSecrets(folder.root),
+            ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(ClipboardManager::class.java),
+            demo.id,
+        )
+        viewModel.uiState.first { it.status == SessionStatus.Connected }
+        viewModel.frame.first { it != null }
+        viewModel.layout(1280f, 800f)
+        val at = ViewPoint(320f, 200f)
+
+        // A double tap: no click reaches the computer, and the view zooms in on the fingers.
+        val before = viewModel.frame.value
+        viewModel.twoFingerTap(at)
+        viewModel.twoFingerTap(at)
+        advanceTimeBy(SessionViewModel.DOUBLE_TAP_MS * 2)
+        assertSame(before, viewModel.frame.value)
+        val zoomed = viewModel.display.value.viewport!!
+        assertEquals(Viewport.TAP_ZOOM, zoomed.zoom)
+        assertEquals(RemotePoint(320, 200), zoomed.toRemote(at))
+        // A second double tap goes back to fit.
+        viewModel.twoFingerTap(at)
+        viewModel.twoFingerTap(at)
+        assertEquals(1f, viewModel.display.value.viewport!!.zoom)
+
+        // One tap: the right click goes after the wait, not before.
+        viewModel.twoFingerTap(at)
+        advanceTimeBy(SessionViewModel.DOUBLE_TAP_MS - 1)
+        assertSame(before, viewModel.frame.value)
+        advanceTimeBy(2)
+        assertNotSame(before, viewModel.frame.value)
         viewModel.disconnect()
     }
 }

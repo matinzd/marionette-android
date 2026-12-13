@@ -172,6 +172,7 @@ class SessionViewModel(
     private var reconnectJob: Job? = null
     private var backgroundJob: Job? = null
     private var reconnectAttempt = 0
+    private var pendingRightClick: Job? = null
     private var endedInBackground = false
     private var viewWidth = 0f
     private var viewHeight = 0f
@@ -639,6 +640,27 @@ class SessionViewModel(
         if (output.clicked) consumeOneShots()
     }
 
+    /**
+     * A two-finger tap. Its right click waits [DOUBLE_TAP_MS] for a second tap, which instead
+     * zooms in on the fingers or back out (a one-finger double tap stays a double click).
+     */
+    fun twoFingerTap(at: ViewPoint) {
+        val waiting = pendingRightClick
+        if (waiting != null && waiting.isActive) {
+            waiting.cancel()
+            pendingRightClick = null
+            if (mapper.viewport.remoteWidth == 0) return
+            mapper.viewport = mapper.viewport.toggledZoom(at)
+            publishViewport()
+            return
+        }
+        pendingRightClick = viewModelScope.launch {
+            delay(DOUBLE_TAP_MS)
+            pendingRightClick = null
+            gesture { twoFingerTap(at) }
+        }
+    }
+
     /** A pinch: local zoom only, allowed in view-only sessions too. */
     fun zoom(factor: Float, focus: ViewPoint, pan: ViewPoint) {
         mapper.zoom(factor, focus, pan)
@@ -811,9 +833,12 @@ class SessionViewModel(
 
     // endregion
 
-    private companion object {
-        const val TAG = "SessionViewModel"
-        const val BACKGROUND_GRACE_MS = 25_000L
+    companion object {
+        private const val TAG = "SessionViewModel"
+        private const val BACKGROUND_GRACE_MS = 25_000L
+
+        /** How long a two-finger tap waits for a second one; Android's double-tap timeout. */
+        const val DOUBLE_TAP_MS = 300L
     }
 }
 
