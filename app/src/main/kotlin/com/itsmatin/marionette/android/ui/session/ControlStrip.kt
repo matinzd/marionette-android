@@ -55,9 +55,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -100,7 +101,8 @@ fun BoxScope.DockedControls(
     onDisconnect: () -> Unit,
 ) {
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
-    Box(Modifier.matchParentSize().onSizeChanged { boxSize = it })
+    var boxOrigin by remember { mutableStateOf(Offset.Zero) }
+    Box(Modifier.matchParentSize().onSizeChanged { boxSize = it }.onGloballyPositioned { boxOrigin = it.positionInWindow() })
     val alignment = when (edge) {
         ControlsEdge.TOP -> Alignment.TopCenter
         ControlsEdge.LEFT -> AbsoluteAlignment.CenterLeft
@@ -115,11 +117,13 @@ fun BoxScope.DockedControls(
     val length = with(LocalDensity.current) { (if (edge.isVertical) boxSize.height else boxSize.width).toDp() }
     val fits = if (boxSize == IntSize.Zero) OPTIONAL_ITEMS else ((length - STRIP_FRAME) / STRIP_ITEM).toInt().coerceIn(0, OPTIONAL_ITEMS)
     var drag by remember(edge) { mutableStateOf(Offset.Zero) }
-    var centre by remember { mutableStateOf(Offset.Zero) }
+    // The grip is under the finger, so its centre says where the strip was dropped. The pill's
+    // centre does not: a side strip in landscape is nearly as tall as the screen.
+    var gripCentre by remember { mutableStateOf(Offset.Zero) }
     val grip = Modifier.pointerInput(edge) {
         detectDragGestures(
             onDragEnd = {
-                val target = ControlsEdge.nearest(centre.x, centre.y, boxSize.width.toFloat(), boxSize.height.toFloat())
+                val target = ControlsEdge.nearest(gripCentre.x, gripCentre.y, boxSize.width.toFloat(), boxSize.height.toFloat())
                 drag = Offset.Zero
                 if (target != edge) viewModel.setControlsEdge(target)
             },
@@ -133,8 +137,7 @@ fun BoxScope.DockedControls(
         Modifier
             .align(alignment)
             .padding(8.dp)
-            .offset { IntOffset(drag.x.roundToInt(), drag.y.roundToInt()) }
-            .onGloballyPositioned { centre = it.boundsInParent().center },
+            .offset { IntOffset(drag.x.roundToInt(), drag.y.roundToInt()) },
     ) {
         StripItems(
             vertical = edge.isVertical,
@@ -146,7 +149,9 @@ fun BoxScope.DockedControls(
             onDisconnect = onDisconnect,
             leading = {
                 // At a side edge the grip is in the system Back gesture's zone: a drag here moves the strip.
-                Box(grip.systemGestureExclusion().size(48.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    grip.systemGestureExclusion().size(48.dp).onGloballyPositioned { gripCentre = it.boundsInWindow().center - boxOrigin },
+                    contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.DragIndicator, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
