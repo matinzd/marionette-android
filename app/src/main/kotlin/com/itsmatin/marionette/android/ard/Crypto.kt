@@ -2,6 +2,7 @@
 // Copyright © 2026 Turing Software, LLC, licensed under the Apache License, Version 2.0.
 package com.itsmatin.marionette.android.ard
 
+import java.io.InterruptedIOException
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -75,7 +76,9 @@ class Aes128CbcStream(encrypt: Boolean, key: ByteArray, iv: ByteArray) {
 
 /**
  * PBKDF2 with HMAC-SHA-512 over the password's own bytes. Written out over `Mac` rather than
- * `PBEKeySpec`, which takes a `char[]` and leaves the byte encoding to the provider.
+ * `PBEKeySpec`, which takes a `char[]` and leaves the byte encoding to the provider. Interrupting
+ * the thread stops it with an [InterruptedIOException]: a cancelled login must not keep a CPU core
+ * busy.
  */
 fun pbkdf2HmacSha512(password: ByteArray, salt: ByteArray, iterations: Int, length: Int): ByteArray {
     val mac = Mac.getInstance("HmacSHA512")
@@ -89,7 +92,8 @@ fun pbkdf2HmacSha512(password: ByteArray, salt: ByteArray, iterations: Int, leng
         mac.update(byteArrayOf((block ushr 24).toByte(), (block ushr 16).toByte(), (block ushr 8).toByte(), block.toByte()))
         var u = mac.doFinal()
         val t = u.copyOf()
-        repeat(iterations - 1) {
+        repeat(iterations - 1) { round ->
+            if (round and 0xfff == 0 && Thread.interrupted()) throw InterruptedIOException("the login was cancelled")
             u = mac.doFinal(u)
             for (i in t.indices) t[i] = (t[i].toInt() xor u[i].toInt()).toByte()
         }

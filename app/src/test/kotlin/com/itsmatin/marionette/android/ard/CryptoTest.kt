@@ -53,6 +53,23 @@ class PrimitiveTest {
         )
     }
 
+    /** Finding #13: a cancelled login stops stretching the password instead of running on. */
+    @Test
+    fun pbkdf2StopsWhenItsThreadIsInterrupted() {
+        Thread.currentThread().interrupt()
+        val started = System.nanoTime()
+        val stopped = try {
+            pbkdf2HmacSha512("password".toByteArray(), "salt".toByteArray(), 20_000_000, 128)
+            false
+        } catch (_: java.io.InterruptedIOException) {
+            true
+        } finally {
+            Thread.interrupted()
+        }
+        assertTrue(stopped)
+        assertTrue("stopped at once", System.nanoTime() - started < 2_000_000_000L)
+    }
+
     /** The hand-written PBKDF2 against the platform's, which takes only characters. */
     @Test
     fun pbkdf2AgreesWithThePlatformAndAKnownAnswer() {

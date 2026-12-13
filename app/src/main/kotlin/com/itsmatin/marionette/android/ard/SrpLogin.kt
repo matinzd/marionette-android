@@ -81,8 +81,13 @@ object SrpLogin {
      */
     const val OPTIONS = "mda=SHA-512,replay_detection,kdf=SALTED-SHA512-PBKDF2"
 
-    /** Below the floor a captured proof would be cheap to guess against; above the ceiling the login would hang. */
-    val iterationRange = 1_000L..20_000_000L
+    /**
+     * Below the floor a captured proof would be cheap to guess against; above the ceiling the
+     * login would hang. macOS asks for about 156,250 rounds. iOS allows 20,000,000, which its
+     * native PBKDF2 runs fast; over JCA's HMAC that is minutes of a CPU core, so the ceiling here
+     * is about 13 times what a Mac asks for.
+     */
+    val iterationRange = 1_000L..2_000_000L
 
     sealed class LoginException(message: String) : Exception(message) {
         class CredentialTooLong : LoginException("the user name or password is too long")

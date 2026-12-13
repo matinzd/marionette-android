@@ -227,6 +227,8 @@ class SrpLoginTest {
         assertTrue(refused(challenge(options = "mda=SHA-512,replay_detection")))
         assertTrue(refused(challenge(iterations = 10)))
         assertTrue(refused(challenge(iterations = 1L shl 40)))
+        // Finding #13: about 13 times what macOS asks for is the most this device will spend.
+        assertTrue(refused(challenge(iterations = 2_000_001)))
         assertTrue(refused(challenge(salt = ByteArray(0))))
         // B ≡ 0 would make the shared secret known to anyone.
         assertTrue(refused(challenge(B = ByteArray(512))))

@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 /** The Apple rung: one connection per sign-in attempt, as a refused login leaves the connection unusable. */
@@ -174,7 +175,8 @@ object AppleRung {
 
     /**
      * Runs blocking socket work off the main thread. Cancelling the coroutine closes the socket,
-     * which is the only way to wake a blocked read.
+     * which is the only way to wake a blocked read, and interrupts the thread, which stops the
+     * password stretching of an SRP login.
      */
     private suspend fun <T> blocking(socket: Socket, block: () -> T): T = withContext(Dispatchers.IO) {
         var done = false
@@ -186,7 +188,7 @@ object AppleRung {
             }
         }
         try {
-            block()
+            runInterruptible { block() }
         } finally {
             done = true
             closer.cancel()
