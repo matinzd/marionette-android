@@ -400,7 +400,7 @@ private fun StripItems(
 /** Whether the link is weak, without recomposing for every new sample. */
 @Composable
 private fun StateFlow<LinkStats>.collectWeak(): State<Boolean> =
-    remember(this) { map { it.weak }.distinctUntilChanged() }.collectAsStateWithLifecycle(value.weak)
+    remember(this) { map { it.weak }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
 
 /** How long nothing has come; it closes by itself once something does. */
 @Composable
