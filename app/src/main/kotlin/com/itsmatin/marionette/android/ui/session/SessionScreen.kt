@@ -374,7 +374,8 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                     // strip share one row, so some of the picture stays in view above them.
                     Row(panel, verticalAlignment = Alignment.CenterVertically) {
                         KeyBar(state.modifiers, viewModel::tapModifier, viewModel::pressKey, Modifier.weight(1f))
-                        CompositionLocalProvider(LocalStripLabels provides labelled) {
+                        // No labels here: labelled buttons would leave the key bar a few keys.
+                        CompositionLocalProvider(LocalStripLabels provides false) {
                             KeyboardControls(state, viewModel, keyboardShown = true, onKeyboard = toggleKeyboard, onDisconnect = close)
                         }
                     }
