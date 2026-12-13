@@ -66,7 +66,6 @@ import com.itsmatin.marionette.android.ard.DisplayLayout
 import com.itsmatin.marionette.android.data.ControlsEdge
 import com.itsmatin.marionette.android.input.InputMode
 import com.itsmatin.marionette.android.input.Shortcut
-import com.itsmatin.marionette.android.input.Viewport
 import com.itsmatin.marionette.android.input.ZoomMode
 import kotlin.math.roundToInt
 
@@ -185,11 +184,11 @@ private fun StripItems(
                 contentDescription = stringResource(if (trackpad) R.string.switch_to_touch else R.string.switch_to_trackpad),
             )
         }
-        ZoomButton(state.viewport, onMode = viewModel::setZoomMode)
+        ZoomButton(state.zoomMode, onNext = viewModel::nextZoomMode)
         PasteMenu(state.hasLoginPassword, onPaste = viewModel::paste, onPassword = viewModel::typeLoginPassword)
         ShortcutMenu(onShortcut = viewModel::shortcut)
         MoreMenu(
-            zoomMode = state.viewport?.mode,
+            zoomMode = state.zoomMode,
             onZoom = viewModel::setZoomMode,
             displays = state.displays,
             onDisplay = viewModel::selectDisplay,
@@ -293,7 +292,7 @@ private fun ShortcutMenu(onShortcut: (Shortcut) -> Unit) {
 
 @Composable
 private fun MoreMenu(
-    zoomMode: ZoomMode?,
+    zoomMode: ZoomMode,
     onZoom: (ZoomMode) -> Unit,
     displays: DisplayLayout?,
     onDisplay: (Long?) -> Unit,
@@ -344,11 +343,10 @@ private fun zoomModeName(mode: ZoomMode) = when (mode) {
 
 /** Steps through fit, fill and actual size. The glyph shows the mode now in use. */
 @Composable
-private fun ZoomButton(viewport: Viewport?, onMode: (ZoomMode) -> Unit) {
-    val mode = viewport?.mode ?: ZoomMode.FIT
+private fun ZoomButton(mode: ZoomMode, onNext: () -> Unit) {
     val current = if (mode == ZoomMode.FREE) stringResource(R.string.zoom) else stringResource(zoomModeName(mode))
     IconButton(
-        onClick = { viewport?.let { onMode(it.nextMode()) } },
+        onClick = onNext,
         modifier = Modifier.semantics { stateDescription = current },
     ) {
         Icon(

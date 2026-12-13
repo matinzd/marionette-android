@@ -91,9 +91,11 @@ data class SessionUiState(
     val needsUnlock: Boolean = false,
     val inputMode: InputMode = InputMode.TOUCH,
     val modifiers: ModifierLatch = ModifierLatch(),
-    val viewport: Viewport? = null,
-    /** Where the remote pointer is, to draw the cursor there. */
-    val pointer: RemotePoint? = null,
+    /** How the picture is sized; the live zoom and position are in [SessionViewModel.display]. */
+    val zoomMode: ZoomMode = ZoomMode.FIT,
+    /** The framebuffer's size, 0 until the first frame. */
+    val remoteWidth: Int = 0,
+    val remoteHeight: Int = 0,
     /** A password is known for this session, so "Type Login Password" can type it. */
     val hasLoginPassword: Boolean = false,
     val isEncrypted: Boolean = false,
@@ -112,6 +114,12 @@ data class SessionUiState(
 ) {
     val acceptsInput: Boolean get() = status == SessionStatus.Connected && computer?.config?.viewOnly != true
 }
+
+/**
+ * Where the picture is and where the pointer is. Apart from the screen's state, since they change
+ * on every step of a pinch, a pan or a pointer move: only drawing reads them.
+ */
+data class SessionDisplay(val viewport: Viewport? = null, val pointer: RemotePoint? = null)
 
 data class CredentialPrompt(val request: CredentialRequest, val username: String)
 
@@ -139,6 +147,11 @@ class SessionViewModel(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SessionUiState())
     val uiState: StateFlow<SessionUiState> = _uiState.asStateFlow()
+
+    private val _display = MutableStateFlow(SessionDisplay())
+
+    /** The live viewport and pointer, read while drawing. */
+    val display: StateFlow<SessionDisplay> = _display.asStateFlow()
 
     private val _frame = MutableStateFlow<Frame?>(null)
 
@@ -606,14 +619,21 @@ class SessionViewModel(
         val bitmap = _frame.value?.bitmap ?: return
         if (viewWidth <= 0f || viewHeight <= 0f) return
         mapper.viewport = mapper.viewport.resized(viewWidth, viewHeight, bitmap.width, bitmap.height)
-        _uiState.update { it.copy(viewport = mapper.viewport) }
+        publishViewport()
+    }
+
+    private fun publishViewport() {
+        val viewport = mapper.viewport
+        _display.value = SessionDisplay(viewport.takeIf { it.remoteWidth > 0 }, mapper.pointer.takeIf { viewport.remoteWidth > 0 })
+        // Unchanged values do not emit, so the screen recomposes only when these change.
+        _uiState.update { it.copy(zoomMode = viewport.mode, remoteWidth = viewport.remoteWidth, remoteHeight = viewport.remoteHeight) }
     }
 
     /** One step of a touch gesture, through the [PointerMapper]. */
     fun gesture(step: PointerMapper.() -> PointerMapper.Output) {
         if (mapper.viewport.remoteWidth == 0) return
         val output = mapper.step()
-        _uiState.update { it.copy(viewport = mapper.viewport, pointer = mapper.pointer) }
+        publishViewport()
         if (!_uiState.value.acceptsInput) return
         send(output.events)
         if (output.clicked) consumeOneShots()
@@ -622,21 +642,24 @@ class SessionViewModel(
     /** A pinch: local zoom only, allowed in view-only sessions too. */
     fun zoom(factor: Float, focus: ViewPoint, pan: ViewPoint) {
         mapper.zoom(factor, focus, pan)
-        _uiState.update { it.copy(viewport = mapper.viewport) }
+        publishViewport()
     }
 
     fun zoomEnded() {
         mapper.zoomEnded()
-        _uiState.update { it.copy(viewport = mapper.viewport) }
+        publishViewport()
         // A pinch that snapped to a mode chose it; a free zoom is not kept.
         val mode = mapper.viewport.mode
         if (mode != ZoomMode.FREE) viewModelScope.launch { choices.setZoomMode(mode) }
     }
 
+    /** The zoom button: the next of fit, fill and actual size. */
+    fun nextZoomMode() = setZoomMode(mapper.viewport.nextMode())
+
     /** Fit, fill or actual size, kept for the next session. */
     fun setZoomMode(mode: ZoomMode) {
         mapper.viewport = mapper.viewport.withMode(mode)
-        _uiState.update { it.copy(viewport = mapper.viewport) }
+        publishViewport()
         viewModelScope.launch { choices.setZoomMode(mode) }
     }
 

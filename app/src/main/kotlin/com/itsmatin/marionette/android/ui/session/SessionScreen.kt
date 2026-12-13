@@ -182,15 +182,16 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     val controlsEdge = state.controlsEdge.resolve(
         screenSize.width.toFloat(),
         screenSize.height.toFloat(),
-        state.viewport?.remoteWidth ?: 0,
-        state.viewport?.remoteHeight ?: 0,
+        state.remoteWidth,
+        state.remoteHeight,
         keyboardUp,
     )
     // The docked strip has its own room, so it covers none of the remote screen.
     val reserve = if (showsRemote && !keyboardUp && !state.controlsCollapsed) STRIP_RESERVE else 0.dp
 
     Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { screenSize = it }) {
-        val viewport = state.viewport
+        // Read only while drawing, so a pinch or a pointer move redraws without recomposing the screen.
+        val display = viewModel.display.collectAsStateWithLifecycle()
         val cursorImage = remember(cursor) {
             cursor?.takeIf { it.width > 0 && it.height > 0 }?.let { shape ->
                 android.graphics.Bitmap.createBitmap(shape.argb, shape.width, shape.height, android.graphics.Bitmap.Config.ARGB_8888)
@@ -233,10 +234,11 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                 .focusable()
                 .remoteGestures(viewModel),
         ) {
-            if (viewport != null) {
+            if (state.remoteWidth > 0) {
                 // Clipped: a zoomed picture stays in its box, off the bars and the controls.
                 Canvas(Modifier.fillMaxSize().clipToBounds()) {
                     val current = frame.value ?: return@Canvas
+                    val viewport = display.value.viewport ?: return@Canvas
                     drawImage(
                         current.bitmap.asImageBitmap(),
                         dstOffset = IntOffset(viewport.offset.x.roundToInt(), viewport.offset.y.roundToInt()),
@@ -245,7 +247,7 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                     )
                     // The Mac sends its pointer as a shape for the viewer to draw where the pointer is.
                     val shape = cursor
-                    val pointer = state.pointer
+                    val pointer = display.value.pointer
                     if (shape != null && cursorImage != null && pointer != null) {
                         val at = viewport.toView(pointer)
                         val scale = viewport.scale

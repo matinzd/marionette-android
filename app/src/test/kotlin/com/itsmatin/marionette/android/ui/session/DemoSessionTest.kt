@@ -3,11 +3,15 @@ package com.itsmatin.marionette.android.ui.session
 import android.content.ClipboardManager
 import androidx.test.core.app.ApplicationProvider
 import com.itsmatin.marionette.android.data.AppPreferences
+import com.itsmatin.marionette.android.data.ControlsEdge
+import com.itsmatin.marionette.android.data.SessionChoices
 import com.itsmatin.marionette.android.data.ComputerConfig
 import com.itsmatin.marionette.android.data.inMemoryDatabase
 import com.itsmatin.marionette.android.data.testRepository
 import com.itsmatin.marionette.android.data.testSecrets
 import com.itsmatin.marionette.android.input.InputMode
+import com.itsmatin.marionette.android.input.ViewPoint
+import com.itsmatin.marionette.android.input.ZoomMode
 import com.itsmatin.marionette.android.ui.MainDispatcherRule
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -57,5 +61,46 @@ class DemoSessionTest {
         viewModel.disconnect()
         assertEquals(0, thumbnails)
         assertNull("the demo is never marked as connected", repository.get(demo.id)?.lastConnected)
+    }
+
+    @Test
+    fun zoomingMovesTheDisplayAndKeepsAChosenMode() = runTest {
+        val demo = repository.add("Demo", ComputerConfig(host = "demo"))
+        val saved = mutableListOf<Any>()
+        val viewModel = SessionViewModel(
+            repository,
+            testSecrets(folder.root),
+            ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(ClipboardManager::class.java),
+            demo.id,
+            loadPreferences = { AppPreferences(zoomMode = ZoomMode.FILL, controlsEdge = ControlsEdge.TOP) },
+            choices = object : SessionChoices {
+                override suspend fun setZoomMode(mode: ZoomMode) { saved += mode }
+                override suspend fun setFullScreen(on: Boolean) { saved += on }
+                override suspend fun setControlsEdge(edge: ControlsEdge) { saved += edge }
+                override suspend fun setControlsCollapsed(collapsed: Boolean) { saved += "collapsed $collapsed" }
+            },
+        )
+        viewModel.uiState.first { it.status == SessionStatus.Connected }
+        viewModel.frame.first { it != null }
+        viewModel.layout(1000f, 2000f)
+        val state = viewModel.uiState.first { it.remoteWidth > 0 }
+        assertEquals(ZoomMode.FILL, state.zoomMode)
+        assertEquals(ControlsEdge.TOP, state.controlsEdge)
+        // Filled in a tall view: the picture covers the height.
+        assertEquals(2000f, viewModel.display.value.viewport!!.contentHeight, 0.5f)
+
+        viewModel.zoom(1.5f, ViewPoint(500f, 1000f), ViewPoint(0f, 0f))
+        assertEquals(ZoomMode.FREE, viewModel.uiState.value.zoomMode)
+        viewModel.zoomEnded()
+        viewModel.nextZoomMode()
+        assertEquals(ZoomMode.FIT, viewModel.uiState.value.zoomMode)
+        assertEquals(1000f, viewModel.display.value.viewport!!.contentWidth, 0.5f)
+
+        viewModel.setControlsCollapsed(true)
+        viewModel.setControlsEdge(ControlsEdge.LEFT)
+        viewModel.setFullScreen(false)
+        viewModel.uiState.first { !it.fullScreen }
+        assertEquals(listOf(ZoomMode.FIT, "collapsed true", ControlsEdge.LEFT, false), saved)
+        viewModel.disconnect()
     }
 }
