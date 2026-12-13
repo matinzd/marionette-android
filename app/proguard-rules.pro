@@ -1,0 +1,28 @@
+# R8 rules for the release build. Library rules (Room, kotlinx.serialization, DataStore, Compose)
+# come from their consumer rules; these cover what only this app's code needs.
+
+# JNI: vnc_jni.c binds the native methods by their Java_..._VncClient_* names, and looks up the
+# callbacks with GetMethodID. A failed lookup does not throw; the connection just fails, so keep them.
+-keep class com.itsmatin.marionette.android.vnc.VncClient {
+    native <methods>;
+    private android.graphics.Bitmap onResize(int, int);
+    private void onFrame();
+    private void onClipboard(byte[]);
+}
+-keep class com.itsmatin.marionette.android.vnc.VncClient$Companion {
+    native <methods>;
+}
+# The native code returns failure codes as HandshakeFailure.Kind ordinals.
+-keepclassmembers enum com.itsmatin.marionette.android.vnc.HandshakeFailure$Kind { *; }
+
+# Room makes the generated database class by its name (AppDatabase_Impl).
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+
+# Navigation 3 saves the back stack with each key's serializer, looked up by class at restore time.
+-keep class * implements androidx.navigation3.runtime.NavKey { *; }
+-keepclassmembers class * implements androidx.navigation3.runtime.NavKey {
+    static ** Companion;
+}
+-keepclassmembers class com.itsmatin.marionette.android.*Key$Companion {
+    kotlinx.serialization.KSerializer serializer(...);
+}

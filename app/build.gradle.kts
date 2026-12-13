@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -23,6 +25,21 @@ android {
     }
   }
 
+  // Release signing comes from keystore.properties at the repo root (gitignored, never committed).
+  // Without it the release build is unsigned; it never falls back to the debug key.
+  val keystoreFile = rootProject.file("keystore.properties")
+  if (keystoreFile.exists()) {
+    val keystore = Properties().apply { keystoreFile.inputStream().use { load(it) } }
+    signingConfigs {
+      create("release") {
+        storeFile = file(keystore.getProperty("storeFile"))
+        storePassword = keystore.getProperty("storePassword")
+        keyAlias = keystore.getProperty("keyAlias")
+        keyPassword = keystore.getProperty("keyPassword")
+      }
+    }
+  }
+
   externalNativeBuild {
     cmake {
       path = file("src/main/cpp/CMakeLists.txt")
@@ -32,7 +49,9 @@ android {
 
   buildTypes {
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
+      signingConfig = signingConfigs.findByName("release")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
