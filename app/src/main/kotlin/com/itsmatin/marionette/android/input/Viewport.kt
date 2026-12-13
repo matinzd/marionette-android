@@ -37,8 +37,10 @@ enum class ZoomMode(val raw: String) {
 /**
  * How the remote framebuffer sits in the view: fitted and centred at [zoom] 1, bigger when zoomed
  * in, and never smaller than fitted. [offset] is where the framebuffer's top-left corner is.
- * [mode] is applied again on every resize. Immutable; every change returns a new viewport with
- * the offset clamped.
+ * [mode] is applied again on every resize. [coveredBottom] view pixels at the bottom are under the
+ * system keyboard: they do not change the scale, only where the framebuffer may sit, so it can be
+ * panned clear of the keyboard. Immutable; every change returns a new viewport with the offset
+ * clamped.
  */
 data class Viewport(
     val viewWidth: Float,
@@ -48,6 +50,7 @@ data class Viewport(
     val zoom: Float = 1f,
     val offset: ViewPoint = ViewPoint(0f, 0f),
     val mode: ZoomMode = ZoomMode.FIT,
+    val coveredBottom: Float = 0f,
 ) {
     /** View pixels per framebuffer pixel. */
     val scale: Float get() = fitScale * zoom
@@ -60,8 +63,11 @@ data class Viewport(
     val contentWidth: Float get() = remoteWidth * scale
     val contentHeight: Float get() = remoteHeight * scale
 
-    /** The framebuffer is bigger than the view, so a finger can move it. */
-    val isPannable: Boolean get() = contentWidth > viewWidth + 0.5f || contentHeight > viewHeight + 0.5f
+    /** The height not under the keyboard. */
+    val visibleHeight: Float get() = (viewHeight - coveredBottom).coerceAtLeast(0f)
+
+    /** The framebuffer is bigger than the uncovered view, so a finger can move it. */
+    val isPannable: Boolean get() = contentWidth > viewWidth + 0.5f || contentHeight > visibleHeight + 0.5f
 
     /** The zoom at which one framebuffer pixel is one view pixel ("Actual Size"), never below fitted. */
     val actualSizeZoom: Float get() = max(1f, 1f / fitScale)
@@ -127,13 +133,20 @@ data class Viewport(
 
     fun pannedBy(delta: ViewPoint): Viewport = copy(offset = offset + delta).clamped()
 
-    /** Pans as little as needed so that [point] is at least [margin] inside the view. */
+    /**
+     * [bottom] view pixels are now under the keyboard. The scale stays; the framebuffer moves as
+     * little as needed so [keep] (the pointer, near where the person types) stays in view.
+     */
+    fun covered(bottom: Float, keep: RemotePoint, margin: Float): Viewport =
+        copy(coveredBottom = bottom.coerceIn(0f, viewHeight)).clamped().let { if (bottom > 0f) it.showing(keep, margin) else it }
+
+    /** Pans as little as needed so that [point] is at least [margin] inside the uncovered view. */
     fun showing(point: RemotePoint, margin: Float): Viewport {
         val view = toView(point)
         var dx = 0f
         var dy = 0f
         if (view.x < margin) dx = margin - view.x else if (view.x > viewWidth - margin) dx = viewWidth - margin - view.x
-        if (view.y < margin) dy = margin - view.y else if (view.y > viewHeight - margin) dy = viewHeight - margin - view.y
+        if (view.y < margin) dy = margin - view.y else if (view.y > visibleHeight - margin) dy = visibleHeight - margin - view.y
         return if (dx == 0f && dy == 0f) this else pannedBy(ViewPoint(dx, dy))
     }
 
@@ -162,11 +175,14 @@ data class Viewport(
         return copy(zoom = target, offset = newOffset).clamped()
     }
 
-    /** Centred along an axis where the framebuffer is smaller than the view; no gaps elsewhere. */
+    /**
+     * Centred along an axis where the framebuffer is smaller than the uncovered view; elsewhere no
+     * gaps, and both of its edges can be brought into the uncovered view.
+     */
     private fun clamped(): Viewport {
         fun axis(offset: Float, content: Float, view: Float) =
             if (content <= view) (view - content) / 2 else offset.coerceIn(view - content, 0f)
-        return copy(offset = ViewPoint(axis(offset.x, contentWidth, viewWidth), axis(offset.y, contentHeight, viewHeight)))
+        return copy(offset = ViewPoint(axis(offset.x, contentWidth, viewWidth), axis(offset.y, contentHeight, visibleHeight)))
     }
 
     companion object {

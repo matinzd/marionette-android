@@ -176,6 +176,7 @@ class SessionViewModel(
     private var endedInBackground = false
     private var viewWidth = 0f
     private var viewHeight = 0f
+    private var coveredBottom = 0f
 
     private val known = KnownCredentials()
     private var savedIsProtected = false
@@ -608,19 +609,30 @@ class SessionViewModel(
         }
     }
 
-    /** The size the framebuffer is drawn into, in pixels. */
-    fun layout(width: Float, height: Float) {
-        if (width == viewWidth && height == viewHeight) return
+    /**
+     * The size the framebuffer is drawn into, in pixels, and how much of its bottom the system
+     * keyboard and the key bar cover.
+     */
+    fun layout(width: Float, height: Float, coveredBottom: Float = 0f) {
+        if (width == viewWidth && height == viewHeight && coveredBottom == this.coveredBottom) return
+        val sized = width != viewWidth || height != viewHeight
         viewWidth = width
         viewHeight = height
-        updateViewport()
+        this.coveredBottom = coveredBottom
+        if (sized) updateViewport() else cover()
+    }
+
+    private fun cover() {
+        if (mapper.viewport.remoteWidth == 0) return
+        mapper.viewport = mapper.viewport.covered(coveredBottom, mapper.pointer, PointerMapper.FOLLOW_MARGIN)
+        publishViewport()
     }
 
     private fun updateViewport() {
         val bitmap = _frame.value?.bitmap ?: return
         if (viewWidth <= 0f || viewHeight <= 0f) return
         mapper.viewport = mapper.viewport.resized(viewWidth, viewHeight, bitmap.width, bitmap.height)
-        publishViewport()
+        cover()
     }
 
     private fun publishViewport() {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -143,7 +144,7 @@ fun BoxScope.DockedControls(
 /** The strip as a row over the system keyboard and the key bar. */
 @Composable
 fun KeyboardControls(state: SessionUiState, viewModel: SessionViewModel, keyboardShown: Boolean, onKeyboard: () -> Unit, onDisconnect: () -> Unit) {
-    Box(Modifier.padding(8.dp)) {
+    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
         StripSurface(Modifier) {
             StripItems(false, state, viewModel, keyboardShown, onKeyboard, onDisconnect, leading = {}, trailing = {})
         }

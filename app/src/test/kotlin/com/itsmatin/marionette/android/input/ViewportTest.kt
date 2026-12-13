@@ -110,4 +110,29 @@ class ViewportTest {
         // Filled, which is close to fitted here, still zooms in.
         assertEquals(Viewport.TAP_ZOOM, landscape(ZoomMode.FILL).toggledZoom(focus).zoom)
     }
+
+    @Test
+    fun theKeyboardCoversThePictureWithoutShrinkingIt() {
+        // Portrait: 900×2000 view, the fitted 1600×1000 framebuffer is 900×562.5, centred.
+        val viewport = Viewport(0f, 0f, 0, 0).resized(900f, 2000f, 1600, 1000)
+        val covered = viewport.covered(1200f, RemotePoint(800, 500), margin = 48f)
+        assertEquals(viewport.scale, covered.scale)
+        // Centred in the 800 pixels above the keyboard instead.
+        assertEquals((800f - 562.5f) / 2, covered.offset.y, 0.01f)
+        assertEquals(viewport.offset, covered.covered(0f, RemotePoint(800, 500), margin = 48f).offset)
+    }
+
+    @Test
+    fun theKeyboardPansAZoomedPictureToKeepThePointerInView() {
+        val zoomed = landscape().zoomedTo(3f)
+        // The pointer near the bottom of the framebuffer, where a Dock or a text field would be.
+        val caret = RemotePoint(800, 950)
+        val covered = zoomed.covered(500f, caret, margin = 48f)
+        assertEquals(zoomed.scale, covered.scale)
+        val at = covered.toView(caret)
+        assertTrue(at.y <= 400f - 48f + 0.01f)
+        // The framebuffer's bottom edge can be brought just above the keyboard, no further.
+        assertEquals(400f - covered.contentHeight, covered.pannedBy(ViewPoint(0f, -1e6f)).offset.y, 0.01f)
+        assertTrue(covered.isPannable)
+    }
 }

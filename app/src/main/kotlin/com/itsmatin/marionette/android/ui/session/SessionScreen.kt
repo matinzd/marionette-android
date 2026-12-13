@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -70,6 +74,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -186,6 +192,13 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
         state.remoteHeight,
         keyboardUp,
     )
+    var screenBounds by remember { mutableStateOf(Rect.Zero) }
+    var keyboardPanelTop by remember { mutableStateOf(Float.NaN) }
+    // How much of the picture's box the keyboard, the key bar and the strip over them cover.
+    val covered = if (keyboardUp && !keyboardPanelTop.isNaN()) (screenBounds.bottom - keyboardPanelTop).coerceAtLeast(0f) else 0f
+    LaunchedEffect(screenBounds, covered) {
+        if (!screenBounds.isEmpty) viewModel.layout(screenBounds.width, screenBounds.height, covered)
+    }
     // The docked strip has its own room, so it covers none of the remote screen.
     val reserve = if (showsRemote && !keyboardUp && !state.controlsCollapsed) STRIP_RESERVE else 0.dp
 
@@ -208,9 +221,10 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
         Box(
             Modifier
                 .fillMaxSize()
-                // Clear of the system bars, the cutout and the keyboard: what is typed stays in view,
-                // and the edges are not under the status bar or the gesture bar.
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                // Clear of the system bars and the cutout, so the edges are not under the status bar
+                // or the gesture bar. Not of the keyboard: it covers the picture without shrinking
+                // it, and the picture moves up so what is typed stays in view.
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .absolutePadding(
                     left = if (controlsEdge == ControlsEdge.LEFT) reserve else 0.dp,
                     top = if (controlsEdge == ControlsEdge.TOP) reserve else 0.dp,
@@ -219,7 +233,7 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                 )
                 // TalkBack cannot read a picture of a desktop; it can at least say what it is.
                 .semantics { contentDescription = screenLabel }
-                .onSizeChanged { viewModel.layout(it.width.toFloat(), it.height.toFloat()) }
+                .onGloballyPositioned { screenBounds = it.boundsInWindow() }
                 .focusRequester(screenFocus)
                 .onKeyEvent { event ->
                     val native = event.nativeKeyEvent
@@ -314,12 +328,14 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                 }
             }
             if (showsRemote && keyboardUp) {
-                KeyBar(
-                    modifiers = state.modifiers,
-                    onModifier = viewModel::tapModifier,
-                    onKey = viewModel::pressKey,
-                )
-                KeyboardControls(state, viewModel, keyboardShown = true, onKeyboard = toggleKeyboard, onDisconnect = close)
+                Column(Modifier.onGloballyPositioned { keyboardPanelTop = it.boundsInWindow().top }) {
+                    KeyBar(
+                        modifiers = state.modifiers,
+                        onModifier = viewModel::tapModifier,
+                        onKey = viewModel::pressKey,
+                    )
+                    KeyboardControls(state, viewModel, keyboardShown = true, onKeyboard = toggleKeyboard, onDisconnect = close)
+                }
             }
         }
         if (showsRemote && !keyboardUp) {
