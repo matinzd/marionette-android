@@ -181,8 +181,15 @@ fun BoxScope.DockedControls(
 
 /** The strip as a row over the system keyboard and the key bar. */
 @Composable
-fun KeyboardControls(state: SessionUiState, viewModel: SessionViewModel, keyboardShown: Boolean, onKeyboard: () -> Unit, onDisconnect: () -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+fun KeyboardControls(
+    state: SessionUiState,
+    viewModel: SessionViewModel,
+    keyboardShown: Boolean,
+    onKeyboard: () -> Unit,
+    onDisconnect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.padding(8.dp), contentAlignment = Alignment.Center) {
         StripSurface(Modifier) {
             StripItems(false, OPTIONAL_ITEMS, state, viewModel, keyboardShown, onKeyboard, onDisconnect, leading = {}, trailing = {})
         }

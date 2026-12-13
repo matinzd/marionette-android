@@ -123,8 +123,8 @@ fun Modifier.remoteGestures(viewModel: SessionViewModel, onLongPress: () -> Unit
 
 /** The bar above the system keyboard: latching ⌃ ⌥ ⇧ ⌘ fn, then Esc, Tab and the arrows. */
 @Composable
-fun KeyBar(modifiers: ModifierLatch, onModifier: (KeyModifier) -> Unit, onKey: (KeyCode) -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+fun KeyBar(modifiers: ModifierLatch, onModifier: (KeyModifier) -> Unit, onKey: (KeyCode) -> Unit, modifier: Modifier = Modifier) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier) {
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),

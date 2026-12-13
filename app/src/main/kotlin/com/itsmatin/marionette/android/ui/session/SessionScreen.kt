@@ -339,13 +339,19 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                 }
             }
             if (showsRemote && keyboardUp) {
-                Column(Modifier.onGloballyPositioned { keyboardPanelTop = it.boundsInWindow().top }) {
-                    KeyBar(
-                        modifiers = state.modifiers,
-                        onModifier = viewModel::tapModifier,
-                        onKey = viewModel::pressKey,
-                    )
-                    KeyboardControls(state, viewModel, keyboardShown = true, onKeyboard = toggleKeyboard, onDisconnect = close)
+                val panel = Modifier.onGloballyPositioned { keyboardPanelTop = it.boundsInWindow().top }
+                if (screenSize.width > screenSize.height) {
+                    // In landscape the keyboard takes about half the height: the key bar and the
+                    // strip share one row, so some of the picture stays in view above them.
+                    Row(panel, verticalAlignment = Alignment.CenterVertically) {
+                        KeyBar(state.modifiers, viewModel::tapModifier, viewModel::pressKey, Modifier.weight(1f))
+                        KeyboardControls(state, viewModel, keyboardShown = true, onKeyboard = toggleKeyboard, onDisconnect = close)
+                    }
+                } else {
+                    Column(panel) {
+                        KeyBar(state.modifiers, viewModel::tapModifier, viewModel::pressKey, Modifier.fillMaxWidth())
+                        KeyboardControls(state, viewModel, keyboardShown = true, onKeyboard = toggleKeyboard, onDisconnect = close, Modifier.fillMaxWidth())
+                    }
                 }
             }
         }
