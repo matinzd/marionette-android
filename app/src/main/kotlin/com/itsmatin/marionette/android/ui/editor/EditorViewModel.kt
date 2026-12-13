@@ -7,6 +7,7 @@ import com.itsmatin.marionette.android.data.ComputerConfig
 import com.itsmatin.marionette.android.data.ComputerRepository
 import com.itsmatin.marionette.android.data.ConnectionMode
 import com.itsmatin.marionette.android.data.ParsedAddress
+import com.itsmatin.marionette.android.data.SecretStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,12 @@ data class EditorFields(
     val mode: ConnectionMode = ConnectionMode.AUTOMATIC,
     val viewOnly: Boolean = false,
     val shareClipboard: Boolean = true,
+    /** A newly typed password; empty keeps the saved one. Never stored in [ComputerConfig]. */
+    val password: String = "",
+    /** The saved password is to be forgotten. */
+    val forgetPassword: Boolean = false,
+    /** A newly typed password needs the device owner before use. */
+    val protectPassword: Boolean = false,
 )
 
 data class EditorUiState(
@@ -31,6 +38,10 @@ data class EditorUiState(
     val original: EditorFields = EditorFields(),
     /** Saved, or the computer no longer exists: the screen closes. */
     val isDone: Boolean = false,
+    /** The password saved for the address as loaded. */
+    val passwordStatus: SecretStore.Status = SecretStore.Status.NONE,
+    /** The password could not be saved (for example the device owner did not confirm). */
+    val passwordFailed: Boolean = false,
 ) {
     val isAddressValid: Boolean get() = ParsedAddress.parse(fields.address) != null
     val isPortValid: Boolean get() = fields.port.isEmpty() || ParsedAddress.parsePort(fields.port) != null
@@ -40,12 +51,25 @@ data class EditorUiState(
     val canSave: Boolean get() = !isLoading && isAddressValid && isPortValid
     val hasChanges: Boolean get() = fields != original
 
+    /** A password is saved and the address now differs from the one it was saved for. */
+    val addressChanged: Boolean
+        get() {
+            if (isNew) return false
+            val now = fields.toConfig(ComputerConfig())
+            val was = original.toConfig(ComputerConfig())
+            return !now.host.equals(was.host, ignoreCase = true) || now.port != was.port
+        }
+
+    /** Saving needs the device owner first: the new password is protected by the screen lock. */
+    val needsUnlockToSave: Boolean get() = fields.password.isNotEmpty() && fields.protectPassword
+
     /** The Name field's placeholder: the host, as the library shows a computer without a name. */
     val namePlaceholder: String? get() = ParsedAddress.parse(fields.address)?.host
 }
 
 class EditorViewModel(
     private val repository: ComputerRepository,
+    private val secrets: SecretStore,
     private val computerId: String?,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(EditorUiState(isNew = computerId == null))
@@ -62,8 +86,9 @@ class EditorViewModel(
                     if (computer == null) {
                         it.copy(isLoading = false, isDone = true)
                     } else {
-                        val fields = computer.toFields()
-                        it.copy(isLoading = false, fields = fields, original = fields)
+                        val status = secrets.status(computer)
+                        val fields = computer.toFields().copy(protectPassword = status == SecretStore.Status.PROTECTED)
+                        it.copy(isLoading = false, fields = fields, original = fields, passwordStatus = status)
                     }
                 }
             }
@@ -95,13 +120,35 @@ class EditorViewModel(
         viewModelScope.launch {
             val fields = state.fields
             val existing = loaded
-            if (existing == null) {
+            val computer = if (existing == null) {
                 repository.add(fields.name.trim(), fields.toConfig(ComputerConfig()))
             } else {
-                repository.update(existing.copy(name = fields.name.trim(), config = fields.toConfig(existing.config)))
+                existing.copy(name = fields.name.trim(), config = fields.toConfig(existing.config)).also { repository.update(it) }
             }
-            _uiState.update { it.copy(isDone = true) }
+            val saved = savePassword(state, computer)
+            _uiState.update { if (saved) it.copy(isDone = true) else it.copy(passwordFailed = true) }
         }
+    }
+
+    /**
+     * A typed password replaces the saved one. A changed address forgets it, so a password never
+     * goes to an address it was not saved for. Returns false when the Keystore refused.
+     */
+    private suspend fun savePassword(state: EditorUiState, computer: Computer): Boolean {
+        val fields = state.fields
+        if (fields.password.isNotEmpty()) {
+            val bytes = fields.password.toByteArray()
+            return try {
+                secrets.savePassword(computer, bytes, fields.protectPassword)
+                true
+            } catch (_: java.security.GeneralSecurityException) {
+                false
+            } finally {
+                bytes.fill(0)
+            }
+        }
+        if (fields.forgetPassword || state.addressChanged) secrets.forget(computer.id)
+        return true
     }
 }
 

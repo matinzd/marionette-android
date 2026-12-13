@@ -34,12 +34,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -48,17 +51,28 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itsmatin.marionette.android.R
 import com.itsmatin.marionette.android.data.ComputerConfig
 import com.itsmatin.marionette.android.data.ConnectionMode
+import com.itsmatin.marionette.android.data.SecretStore
+import com.itsmatin.marionette.android.ui.DeviceUnlock
 import com.itsmatin.marionette.android.ui.theme.MarionetteTheme
 
 @Composable
 fun EditorScreen(viewModel: EditorViewModel, onDone: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(state.isDone) { if (state.isDone) onDone() }
+    val context = LocalContext.current
+    val confirmTitle = stringResource(R.string.confirm_to_save)
     EditorScreen(
         state = state,
+        canProtect = remember { DeviceUnlock.isAvailable(context) },
         onEdit = viewModel::edit,
         onAddressFocusLost = viewModel::commitAddress,
-        onSave = viewModel::save,
+        onSave = {
+            if (state.needsUnlockToSave) {
+                DeviceUnlock.request(context, confirmTitle) { ok -> if (ok) viewModel.save() }
+            } else {
+                viewModel.save()
+            }
+        },
         onCancel = onDone,
     )
 }
@@ -67,6 +81,7 @@ fun EditorScreen(viewModel: EditorViewModel, onDone: () -> Unit) {
 @Composable
 internal fun EditorScreen(
     state: EditorUiState,
+    canProtect: Boolean,
     onEdit: ((EditorFields) -> EditorFields) -> Unit,
     onAddressFocusLost: () -> Unit,
     onSave: () -> Unit,
@@ -141,6 +156,7 @@ internal fun EditorScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                PasswordSection(state, canProtect, onEdit)
                 OutlinedTextField(
                     value = fields.port,
                     onValueChange = { value -> onEdit { it.copy(port = value.filter(Char::isDigit).take(5)) } },
@@ -190,6 +206,52 @@ internal fun EditorScreen(
 }
 
 @Composable
+private fun PasswordSection(state: EditorUiState, canProtect: Boolean, onEdit: ((EditorFields) -> EditorFields) -> Unit) {
+    val fields = state.fields
+    val hasSaved = state.passwordStatus != SecretStore.Status.NONE && !fields.forgetPassword
+    val supporting = when {
+        state.passwordFailed -> R.string.unlock_failed
+        hasSaved && fields.password.isEmpty() && state.addressChanged -> R.string.password_address_changed
+        else -> null
+    }
+    OutlinedTextField(
+        value = fields.password,
+        onValueChange = { value -> onEdit { it.copy(password = value, forgetPassword = false) } },
+        label = { Text(stringResource(R.string.field_password)) },
+        placeholder = { Text(stringResource(if (hasSaved) R.string.password_saved else R.string.optional)) },
+        isError = state.passwordFailed,
+        supportingText = supporting?.let { { Text(stringResource(it)) } },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Next),
+        trailingIcon = if (hasSaved && fields.password.isEmpty()) {
+            {
+                TextButton(onClick = { onEdit { it.copy(forgetPassword = true) } }) { Text(stringResource(R.string.forget_password)) }
+            }
+        } else {
+            null
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.field_require_unlock), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(if (canProtect) R.string.require_unlock_body else R.string.require_unlock_unavailable),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // Applies to a newly typed password: a saved one cannot be re-sealed without unlocking it.
+        Switch(
+            checked = fields.protectPassword,
+            onCheckedChange = { value -> onEdit { it.copy(protectPassword = value) } },
+            enabled = canProtect && fields.password.isNotEmpty(),
+        )
+    }
+}
+
+@Composable
 private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -203,6 +265,7 @@ private fun EditorPreview() {
     MarionetteTheme {
         EditorScreen(
             state = EditorUiState(isNew = true, fields = EditorFields(address = "alex@studio.local:5901")),
+            canProtect = true,
             onEdit = {}, onAddressFocusLost = {}, onSave = {}, onCancel = {},
         )
     }

@@ -3,18 +3,27 @@ package com.itsmatin.marionette.android.ui.editor
 import com.itsmatin.marionette.android.data.Computer
 import com.itsmatin.marionette.android.data.ComputerConfig
 import com.itsmatin.marionette.android.data.ConnectionMode
+import com.itsmatin.marionette.android.data.FakeCipher
+import com.itsmatin.marionette.android.data.SecretStore
 import com.itsmatin.marionette.android.data.inMemoryDatabase
 import com.itsmatin.marionette.android.data.testRepository
 import com.itsmatin.marionette.android.ui.MainDispatcherRule
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -23,15 +32,22 @@ class EditorViewModelTest {
     @get:Rule
     val mainDispatcher = MainDispatcherRule()
 
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private val db = inMemoryDatabase()
     private val repository = testRepository(db)
+    private val secrets by lazy {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        SecretStore(PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "secrets.preferences_pb") }, FakeCipher())
+    }
 
     @After
     fun closeDb() = db.close()
 
     @Test
     fun newComputerNeedsAValidAddressAndPort() {
-        val viewModel = EditorViewModel(repository, computerId = null)
+        val viewModel = EditorViewModel(repository, secrets, computerId = null)
         val empty = viewModel.uiState.value
         assertTrue(empty.isNew)
         assertFalse(empty.canSave)
@@ -52,7 +68,7 @@ class EditorViewModelTest {
 
     @Test
     fun commitAddressSplitsUserHostAndPort() {
-        val viewModel = EditorViewModel(repository, computerId = null)
+        val viewModel = EditorViewModel(repository, secrets, computerId = null)
         viewModel.edit { it.copy(address = "vnc://alex@studio.local:5901") }
         viewModel.commitAddress()
         val fields = viewModel.uiState.value.fields
@@ -68,7 +84,7 @@ class EditorViewModelTest {
 
     @Test
     fun savingANewComputerStoresTheResolvedSettings() = runTest {
-        val viewModel = EditorViewModel(repository, computerId = null)
+        val viewModel = EditorViewModel(repository, secrets, computerId = null)
         viewModel.edit {
             it.copy(address = " alex@studio.local:5901 ", name = "  Studio ", mode = ConnectionMode.STANDARD, shareClipboard = false)
         }
@@ -88,7 +104,7 @@ class EditorViewModelTest {
         val original = repository.add("Mini", ComputerConfig(host = "mini.local", port = 5902))
         repository.update(original.copy(lastConnected = 42, lastMode = "standard"))
 
-        val viewModel = EditorViewModel(repository, computerId = original.id)
+        val viewModel = EditorViewModel(repository, secrets, computerId = original.id)
         val loaded = viewModel.uiState.first { !it.isLoading }
         assertEquals(EditorFields(address = "mini.local", name = "Mini", port = "5902"), loaded.fields)
         assertFalse(loaded.hasChanges)
@@ -106,8 +122,42 @@ class EditorViewModelTest {
     }
 
     @Test
+    fun aTypedPasswordIsSavedOutsideTheConfig() = runTest {
+        val viewModel = EditorViewModel(repository, secrets, computerId = null)
+        viewModel.edit { it.copy(address = "studio.local", password = "hunter22") }
+        viewModel.save()
+        viewModel.uiState.first { it.isDone }
+
+        val saved = repository.computers.first().single()
+        assertEquals(ComputerConfig(host = "studio.local"), saved.config)
+        assertArrayEquals("hunter22".toByteArray(), secrets.password(saved))
+
+        val editor = EditorViewModel(repository, secrets, computerId = saved.id)
+        val loaded = editor.uiState.first { !it.isLoading }
+        assertEquals(SecretStore.Status.SAVED, loaded.passwordStatus)
+        assertEquals("", loaded.fields.password)
+    }
+
+    @Test
+    fun changingTheAddressForgetsTheSavedPassword() = runTest {
+        val original = repository.add("Mini", ComputerConfig(host = "mini.local"))
+        secrets.savePassword(original, "pw".toByteArray(), protected = false)
+
+        val viewModel = EditorViewModel(repository, secrets, computerId = original.id)
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.edit { it.copy(port = "5901") }
+        assertTrue(viewModel.uiState.value.addressChanged)
+        viewModel.save()
+        viewModel.uiState.first { it.isDone }
+
+        val moved = repository.get(original.id)!!
+        assertNull(secrets.password(moved))
+        assertEquals(SecretStore.Status.NONE, secrets.status(original))
+    }
+
+    @Test
     fun aMissingComputerClosesTheEditor() = runTest {
-        val viewModel = EditorViewModel(repository, computerId = "gone")
+        val viewModel = EditorViewModel(repository, secrets, computerId = "gone")
         assertTrue(viewModel.uiState.first { !it.isLoading }.isDone)
         assertNull(repository.get("gone"))
     }

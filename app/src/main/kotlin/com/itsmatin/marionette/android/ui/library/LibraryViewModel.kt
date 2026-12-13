@@ -12,7 +12,11 @@ import kotlinx.coroutines.launch
 
 data class LibraryUiState(val isLoading: Boolean = true, val computers: List<Computer> = emptyList())
 
-class LibraryViewModel(private val repository: ComputerRepository) : ViewModel() {
+/** [forgetSecrets] removes a deleted computer's saved passwords. */
+class LibraryViewModel(
+    private val repository: ComputerRepository,
+    private val forgetSecrets: suspend (String) -> Unit = {},
+) : ViewModel() {
     val uiState: StateFlow<LibraryUiState> =
         repository.computers
             .map { LibraryUiState(isLoading = false, computers = it) }
@@ -23,6 +27,9 @@ class LibraryViewModel(private val repository: ComputerRepository) : ViewModel()
     }
 
     fun delete(id: String) {
-        viewModelScope.launch { repository.delete(id) }
+        viewModelScope.launch {
+            repository.delete(id)
+            forgetSecrets(id)
+        }
     }
 }
