@@ -84,6 +84,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -219,6 +220,11 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     // The docked strip has its own room, so it covers none of the remote screen. The room stays
     // while the strip moves over the keyboard, so the keyboard does not change the picture's scale.
     val reserve = if (showsRemote && !state.controlsCollapsed) STRIP_RESERVE else 0.dp
+    // At the top edge the strip goes below the status banner, so it does not cover "Not Secure"
+    // or a notice's Dismiss button.
+    var bannerHeight by remember { mutableStateOf(0.dp) }
+    val belowBanner = if (controlsEdge == ControlsEdge.TOP) bannerHeight else 0.dp
+    val density = LocalDensity.current
 
     Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { screenSize = it }) {
         // Read only while drawing, so a pinch or a pointer move redraws without recomposing the screen.
@@ -246,7 +252,7 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .absolutePadding(
                     left = if (controlsEdge == ControlsEdge.LEFT) reserve else 0.dp,
-                    top = if (controlsEdge == ControlsEdge.TOP) reserve else 0.dp,
+                    top = if (controlsEdge == ControlsEdge.TOP) reserve + belowBanner else 0.dp,
                     right = if (controlsEdge == ControlsEdge.RIGHT) reserve else 0.dp,
                     bottom = if (controlsEdge == ControlsEdge.BOTTOM) reserve else 0.dp,
                 )
@@ -298,7 +304,9 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
         }
 
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-            StatusBanner(state, onDismiss = viewModel::dismissUnencryptedNotice, onDismissPasswordNotice = viewModel::dismissPasswordNotSaved)
+            Column(Modifier.onSizeChanged { bannerHeight = with(density) { it.height.toDp() } }) {
+                StatusBanner(state, onDismiss = viewModel::dismissUnencryptedNotice, onDismissPasswordNotice = viewModel::dismissPasswordNotSaved)
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (val status = state.status) {
                     SessionStatus.Loading, SessionStatus.Connecting -> if (
@@ -358,10 +366,12 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
             }
         }
         if (showsRemote) {
-            ZoomChip(viewModel.display, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 16.dp))
+            // Below the banner, and below the strip when it is at the top.
+            val chipTop = 16.dp + bannerHeight + if (controlsEdge == ControlsEdge.TOP) reserve else 0.dp
+            ZoomChip(viewModel.display, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = chipTop))
         }
         if (showsRemote && !keyboardUp) {
-            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding().padding(top = belowBanner)) {
                 DockedControls(state, controlsEdge, viewModel, onKeyboard = toggleKeyboard, onDisconnect = close)
             }
         }
@@ -410,11 +420,13 @@ private fun StatusBanner(state: SessionUiState, onDismiss: () -> Unit, onDismiss
     if (state.passwordNotSaved && state.status == SessionStatus.Connected) {
         Notice(stringResource(R.string.password_not_saved_title), stringResource(R.string.password_not_saved), onDismissPasswordNotice)
     }
+    val status = state.status
+    val notSecure = status == SessionStatus.Connected && !state.isEncrypted
+    if (status !is SessionStatus.Reconnecting && !notSecure) return
     Row(
         Modifier.fillMaxWidth().padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        val status = state.status
         if (status is SessionStatus.Reconnecting) {
             Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.inverseSurface) {
                 Text(
@@ -424,7 +436,7 @@ private fun StatusBanner(state: SessionUiState, onDismiss: () -> Unit, onDismiss
                 )
             }
         }
-        if (status == SessionStatus.Connected && !state.isEncrypted) {
+        if (notSecure) {
             // Plain VNC is never encrypted; Apple's protocol is (docs/SPEC.md).
             Surface(
                 shape = MaterialTheme.shapes.small,
