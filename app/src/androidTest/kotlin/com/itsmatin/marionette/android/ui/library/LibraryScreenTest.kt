@@ -1,6 +1,8 @@
 package com.itsmatin.marionette.android.ui.library
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -41,6 +43,21 @@ class LibraryScreenTest {
         }
         compose.onNodeWithText("studio.local").performClick()
         assertEquals("1", connected)
+    }
+
+    /** docs/UX.md item 19: the green dot on the thumbnail of a saved computer on this network. */
+    @Test
+    fun aSavedComputerOnThisNetworkHasAStatusDot() {
+        val home = Computer("1", "Studio", 0, config = ComputerConfig(host = "studio.local"))
+        val away = Computer("2", "Office", 1, config = ComputerConfig(host = "office.example.com"))
+        compose.setContent {
+            LibraryScreen(
+                LibraryUiState(isLoading = false, computers = listOf(home, away), onlineIds = setOf("1")),
+                onAdd = {}, onEdit = {}, onConnect = {}, onDuplicate = {}, onDelete = {},
+            )
+        }
+        compose.onAllNodesWithTag(ONLINE_DOT_TAG, useUnmergedTree = true).assertCountEquals(1)
+        compose.onNodeWithText("Studio").assertIsDisplayed()
     }
 
     @Test

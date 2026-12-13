@@ -1,5 +1,10 @@
 package com.itsmatin.marionette.android.ui.library
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.BitmapFactory
@@ -287,9 +292,13 @@ private fun LocalNetworkOff(onAllow: () -> Unit, onOpenSettings: () -> Unit) {
     }
 }
 
-/** The last frame of a computer's screen, or a placeholder in the same shape. Decorative for TalkBack. */
+/**
+ * The last frame of a computer's screen, or a placeholder in the same shape. Decorative for
+ * TalkBack. [online]: a green dot at its upper trailing corner, as in the iOS app; the card's
+ * "On this network" text says the same to TalkBack.
+ */
 @Composable
-private fun Thumbnail(file: File? = null, version: Long = 0) {
+private fun Thumbnail(file: File? = null, version: Long = 0, online: Boolean = false) {
     val image by produceState<ImageBitmap?>(null, file, version) {
         value = file?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }
     }
@@ -305,8 +314,27 @@ private fun Thumbnail(file: File? = null, version: Long = 0) {
                 Icon(Icons.Filled.Computer, contentDescription = null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (online) {
+            Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.TopEnd) {
+                // A ring of the card's colour keeps the dot apart from any picture under it.
+                Box(
+                    Modifier
+                        .testTag(ONLINE_DOT_TAG)
+                        .size(16.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow, CircleShape)
+                        .padding(2.dp)
+                        .background(if (isSystemInDarkTheme()) ONLINE_DARK else ONLINE_LIGHT, CircleShape),
+                )
+            }
+        }
     }
 }
+
+const val ONLINE_DOT_TAG = "online-dot"
+
+/** The iOS app's system green; the light one is darker, for contrast on a light card. */
+private val ONLINE_LIGHT = Color(0xFF248A3D)
+private val ONLINE_DARK = Color(0xFF30D158)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -333,7 +361,7 @@ private fun ComputerCard(
                 onLongClick = { menuOpen = true },
             ),
     ) {
-        Thumbnail(thumbnail, thumbnailVersion)
+        Thumbnail(thumbnail, thumbnailVersion, online = isOnline)
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
