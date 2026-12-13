@@ -1,0 +1,28 @@
+# Gradle and build output
+.gradle/
+.kotlin/
+build/
+/captures
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# Local machine settings
+local.properties
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+
+# Signing material and secrets
+*.jks
+*.keystore
+keystore.properties
+*.p12
+*.pem
+.env
+
+# OS
+.DS_Store
