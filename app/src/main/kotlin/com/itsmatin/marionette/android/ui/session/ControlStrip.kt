@@ -62,6 +62,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -77,6 +79,8 @@ import com.itsmatin.marionette.android.input.Shortcut
 import com.itsmatin.marionette.android.input.ZoomMode
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapNotNull
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** Room the docked strip takes from the remote screen: a 48dp button, the pill's padding and a margin. */
@@ -398,41 +402,57 @@ private fun MoreMenu(
     }
 }
 
+/** What the zoom chip shows, and the view size it was for. */
+private data class ZoomLevel(val percent: Int, val mode: ZoomMode, val viewWidth: Float, val viewHeight: Float)
+
 /**
- * The zoom as a share of actual size, shown for a moment whenever it changes, with the mode's name
- * when it is one. Reads the live display itself, so only this chip recomposes during a pinch.
+ * The zoom as a share of actual size, shown for a moment when the person changes it, with the
+ * mode's name when it is one. Reads only the zoom from the live display, so a pan or a pointer
+ * move does not recompose it, and a new view size (the session opening, a rotation, the strip
+ * moving) does not show it.
  */
 @Composable
 fun ZoomChip(display: StateFlow<SessionDisplay>, modifier: Modifier) {
-    val viewport = display.collectAsStateWithLifecycle().value.viewport ?: return
-    val percent = (viewport.scale * 100).roundToInt()
+    val levels = remember(display) {
+        display.mapNotNull { d ->
+            d.viewport?.let { ZoomLevel((it.scale * 100).roundToInt(), it.mode, it.viewWidth, it.viewHeight) }
+        }.distinctUntilChanged()
+    }
+    val level = levels.collectAsStateWithLifecycle(null).value ?: return
+    var previous by remember { mutableStateOf<ZoomLevel?>(null) }
     var shown by remember { mutableStateOf(false) }
-    var first by remember { mutableStateOf(true) }
-    LaunchedEffect(percent, viewport.mode) {
-        // Not when the session opens: only a change the person made.
-        if (first) {
-            first = false
-            return@LaunchedEffect
-        }
+    // Read out once the zoom settles, not at every step of a pinch.
+    var announced by remember { mutableStateOf("") }
+    val label = if (level.mode == ZoomMode.FREE) {
+        stringResource(R.string.zoom_percent, level.percent)
+    } else {
+        stringResource(R.string.zoom_mode_percent, stringResource(zoomModeName(level.mode)), level.percent)
+    }
+    LaunchedEffect(level) {
+        val before = previous
+        previous = level
+        if (before == null || before.viewWidth != level.viewWidth || before.viewHeight != level.viewHeight) return@LaunchedEffect
         shown = true
-        kotlinx.coroutines.delay(ZOOM_CHIP_MS)
+        kotlinx.coroutines.delay(ZOOM_SETTLE_MS)
+        announced = label
+        kotlinx.coroutines.delay(ZOOM_CHIP_MS - ZOOM_SETTLE_MS)
         shown = false
     }
     AnimatedVisibility(shown, modifier, enter = fadeIn(), exit = fadeOut()) {
         Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.inverseSurface) {
-            val label = if (viewport.mode == ZoomMode.FREE) {
-                stringResource(R.string.zoom_percent, percent)
-            } else {
-                stringResource(R.string.zoom_mode_percent, stringResource(zoomModeName(viewport.mode)), percent)
-            }
             Text(
                 label,
-                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).clearAndSetSemantics {
+                    contentDescription = announced
+                    liveRegion = LiveRegionMode.Polite
+                },
                 style = MaterialTheme.typography.labelLarge,
             )
         }
     }
 }
+
+private const val ZOOM_SETTLE_MS = 400L
 
 private const val ZOOM_CHIP_MS = 1_200L
 
