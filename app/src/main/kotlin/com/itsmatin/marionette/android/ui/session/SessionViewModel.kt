@@ -116,6 +116,8 @@ data class SessionUiState(
     val gestureHintsDue: Boolean = false,
     /** "Not Secure" still shows as a banner; after it, an icon on the strip says it. */
     val notSecureBanner: Boolean = false,
+    /** A plain arrow marks the pointer: see [StockPointer.shows]. */
+    val stockPointer: Boolean = false,
 ) {
     val acceptsInput: Boolean get() = status == SessionStatus.Connected && computer?.config?.viewOnly != true
 
@@ -188,6 +190,9 @@ class SessionViewModel(
     private var pendingRightClickAt: RemotePoint? = null
     private var pendingRightClickView: ViewPoint? = null
     private var endedInBackground = false
+
+    /** The Mac hid its pointer. */
+    private var pointerHidden = false
     private var viewWidth = 0f
     private var viewHeight = 0f
     private var coveredBottom = 0f
@@ -473,7 +478,18 @@ class SessionViewModel(
         session.onClipboard { text -> viewModelScope.launch { if (connection === session) remoteClipboard(text) } }
         sessionJobs = listOf(
             viewModelScope.launch { session.frame.filterNotNull().collect(::onFrame) },
-            viewModelScope.launch { session.cursor.collect { _cursor.value = it } },
+            viewModelScope.launch {
+                session.cursor.collect {
+                    _cursor.value = it
+                    updateStockPointer()
+                }
+            },
+            viewModelScope.launch {
+                session.pointerHidden.collect {
+                    pointerHidden = it
+                    updateStockPointer()
+                }
+            },
             viewModelScope.launch {
                 session.displays.collect { layout ->
                     _uiState.update { it.copy(displays = layout?.takeIf { l -> l.screens.size > 1 }) }
@@ -675,6 +691,11 @@ class SessionViewModel(
         _uiState.update { it.copy(zoomMode = viewport.mode, remoteWidth = viewport.remoteWidth, remoteHeight = viewport.remoteHeight) }
     }
 
+    private fun updateStockPointer() {
+        val shows = StockPointer.shows(mapper.mode, _cursor.value, pointerHidden, connection?.drawsPointer == true)
+        _uiState.update { it.copy(stockPointer = shows) }
+    }
+
     /** A touch can click: the session takes input and the first frame came. */
     val takesTouch: Boolean get() = mapper.viewport.remoteWidth > 0 && _uiState.value.acceptsInput
 
@@ -803,6 +824,7 @@ class SessionViewModel(
         send(mapper.cancel().events)
         mapper.mode = mode
         _uiState.update { it.copy(inputMode = mode) }
+        updateStockPointer()
     }
 
     // endregion

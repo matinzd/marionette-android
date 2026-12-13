@@ -23,7 +23,12 @@ import kotlinx.coroutines.test.TestScope
 import java.io.File
 
 /** An encrypted session that keeps every input it is sent. */
-class RecordingRemote(width: Int = 1280, height: Int = 800, sendFrame: Boolean = true) : RemoteConnection {
+class RecordingRemote(
+    width: Int = 1280,
+    height: Int = 800,
+    sendFrame: Boolean = true,
+    override val drawsPointer: Boolean = false,
+) : RemoteConnection {
     val sent = mutableListOf<RemoteInput>()
     val pointer: List<RemoteInput.Pointer> get() = sent.filterIsInstance<RemoteInput.Pointer>()
 
@@ -39,7 +44,10 @@ class RecordingRemote(width: Int = 1280, height: Int = 800, sendFrame: Boolean =
     override val isServerAuthenticated = true
     override val info = ServerInfo("Studio", width, height, isMac = true)
     override val frame: StateFlow<Frame?> = frameFlow
-    override val cursor: StateFlow<CursorShape?> = MutableStateFlow(null)
+    val cursorFlow = MutableStateFlow<CursorShape?>(null)
+    override val cursor: StateFlow<CursorShape?> = cursorFlow
+    val hiddenFlow = MutableStateFlow(false)
+    override val pointerHidden: StateFlow<Boolean> = hiddenFlow
     override val displays: StateFlow<DisplayLayout?> = MutableStateFlow(null)
     override val supportsClipboard = false
 

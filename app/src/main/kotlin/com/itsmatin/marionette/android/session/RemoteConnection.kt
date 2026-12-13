@@ -6,6 +6,7 @@ import com.itsmatin.marionette.android.vnc.DisconnectReason
 import com.itsmatin.marionette.android.vnc.Frame
 import com.itsmatin.marionette.android.vnc.RemoteInput
 import com.itsmatin.marionette.android.vnc.ServerInfo
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** A connected session, whichever protocol carries it. */
@@ -16,6 +17,12 @@ interface RemoteConnection : LadderSession {
 
     /** The pointer's shape to draw, or `null` when the server draws it into the picture or hides it. */
     val cursor: StateFlow<CursorShape?>
+
+    /** The Mac hid its pointer (while typing, or in a video): nothing is drawn for it. */
+    val pointerHidden: StateFlow<Boolean> get() = NEVER_HIDDEN
+
+    /** The server paints its own pointer into the picture, so the app draws none over it. */
+    val drawsPointer: Boolean get() = false
 
     /** The server's screens; `null` when it does not say. */
     val displays: StateFlow<DisplayLayout?>
@@ -37,6 +44,8 @@ interface RemoteConnection : LadderSession {
     /** Stops pushed updates while the app is in the background, or starts them again. */
     fun setSuspended(suspended: Boolean) = Unit
 }
+
+private val NEVER_HIDDEN: StateFlow<Boolean> = MutableStateFlow(false)
 
 /** What the sign-in dialog asks for. */
 data class CredentialRequest(

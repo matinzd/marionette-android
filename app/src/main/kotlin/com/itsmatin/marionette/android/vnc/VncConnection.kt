@@ -9,6 +9,7 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.ConcurrentLinkedQueue
+import com.itsmatin.marionette.android.ard.CursorShape
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,6 +67,10 @@ class VncConnection(
     private val inputs = ConcurrentLinkedQueue<RemoteInput>()
     private val _frame = MutableStateFlow<Frame?>(null)
     val frame: StateFlow<Frame?> = _frame.asStateFlow()
+    private val _cursor = MutableStateFlow<CursorShape?>(null)
+
+    /** The pointer's shape, once the server sent one. */
+    val cursor: StateFlow<CursorShape?> = _cursor.asStateFlow()
 
     @Volatile private var closed = false
     @Volatile private var socket: Socket? = null
@@ -170,6 +175,7 @@ class VncConnection(
     }
 
     private var frameVersion = 0L
+    private var cursorSerial = 0L
 
     /** The Bitmap the native code draws into; only copies of it are published. */
     private var working: Bitmap? = null
@@ -186,6 +192,10 @@ class VncConnection(
         override fun frame() {
             val current = working ?: return
             _frame.value = Frame.copyOf(current, ++frameVersion)
+        }
+
+        override fun cursor(argb: IntArray, width: Int, height: Int, hotspotX: Int, hotspotY: Int) {
+            _cursor.value = CursorShape(++cursorSerial, width, height, hotspotX, hotspotY, argb)
         }
 
         override fun clipboard(bytes: ByteArray) {

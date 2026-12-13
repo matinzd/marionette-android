@@ -271,7 +271,10 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                     // The Mac sends its pointer as a shape for the viewer to draw where the pointer is.
                     val shape = cursor
                     val pointer = display.value.pointer
-                    if (shape != null && cursorImage != null && pointer != null) {
+                    if (state.stockPointer && pointer != null) {
+                        val at = viewport.toView(pointer)
+                        drawStockPointer(androidx.compose.ui.geometry.Offset(at.x, at.y))
+                    } else if (shape != null && cursorImage != null && pointer != null) {
                         val at = viewport.toView(pointer)
                         val scale = viewport.scale
                         drawImage(

@@ -37,6 +37,9 @@ class DemoConnection : RemoteConnection {
     override val displays: StateFlow<DisplayLayout?> = MutableStateFlow(null)
     override val supportsClipboard = true
 
+    /** Its arrow is part of the desktop it draws. */
+    override val drawsPointer = true
+
     /** Nothing crosses a network, so nothing can be read on the way. */
     override val isEncrypted = true
     override val isServerAuthenticated = true

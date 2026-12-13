@@ -226,6 +226,8 @@ class AppleConnection(
     override val frame: StateFlow<Frame?> = _frame.asStateFlow()
     private val _cursor = MutableStateFlow<CursorShape?>(null)
     override val cursor: StateFlow<CursorShape?> = _cursor.asStateFlow()
+    private val _pointerHidden = MutableStateFlow(false)
+    override val pointerHidden: StateFlow<Boolean> = _pointerHidden.asStateFlow()
     private val _displays = MutableStateFlow<DisplayLayout?>(null)
     override val displays: StateFlow<DisplayLayout?> = _displays.asStateFlow()
 
@@ -270,6 +272,10 @@ class AppleConnection(
 
         override fun cursor(shape: CursorShape?) {
             _cursor.value = shape
+        }
+
+        override fun pointerHidden(hidden: Boolean) {
+            _pointerHidden.value = hidden
         }
 
         override fun layout(layout: DisplayLayout) {

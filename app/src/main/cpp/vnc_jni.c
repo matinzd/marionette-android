@@ -45,7 +45,7 @@ typedef struct {
 } session;
 
 static char session_tag;
-static jmethodID on_resize, on_frame, on_clipboard;
+static jmethodID on_resize, on_frame, on_clipboard, on_cursor;
 static pthread_mutex_t methods_lock = PTHREAD_MUTEX_INITIALIZER;
 static int methods_ready;
 
@@ -243,6 +243,33 @@ static void on_cut_text(rfbClient *client, const char *text, int length) {
     (*env)->DeleteLocalRef(env, bytes);
 }
 
+/* A new pointer shape (RichCursor or XCursor), in client->rcSource in the framebuffer's format
+   (R, G, B, X in memory) with a mask of one byte a pixel in client->rcMask. Handed to Kotlin as
+   Android colours: opaque where the mask is set, clear elsewhere. */
+static void on_cursor_shape(rfbClient *client, int xhot, int yhot, int width, int height, int bytes_per_pixel) {
+    session *s = session_of(client);
+    JNIEnv *env = s->env;
+    if (!client->rcSource || !client->rcMask || bytes_per_pixel != 4 || width <= 0 || height <= 0) return;
+    jsize count = (jsize)width * (jsize)height;
+    jint *argb = malloc((size_t)count * sizeof(jint));
+    if (!argb) return;
+    const uint32_t *source = (const uint32_t *)client->rcSource;
+    for (jsize i = 0; i < count; i++) {
+        uint32_t v = source[i];
+        argb[i] = client->rcMask[i]
+            ? (jint)(0xff000000u | ((v & 0xffu) << 16) | (v & 0xff00u) | ((v >> 16) & 0xffu))
+            : 0;
+    }
+    jintArray pixels = (*env)->NewIntArray(env, count);
+    if (pixels) {
+        (*env)->SetIntArrayRegion(env, pixels, 0, count, argb);
+        (*env)->CallVoidMethod(env, s->owner, on_cursor, pixels, (jint)width, (jint)height, (jint)xhot, (jint)yhot);
+        (*env)->DeleteLocalRef(env, pixels);
+    }
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    free(argb);
+}
+
 static void free_session(JNIEnv *env, session *s) {
     if (!s) return;
     if (s->owner) (*env)->DeleteGlobalRef(env, s->owner);
@@ -266,9 +293,10 @@ static int resolve_methods(JNIEnv *env, jobject owner) {
         on_resize = (*env)->GetMethodID(env, owner_class, "onResize", "(II)Landroid/graphics/Bitmap;");
         on_frame = on_resize ? (*env)->GetMethodID(env, owner_class, "onFrame", "()V") : NULL;
         on_clipboard = on_frame ? (*env)->GetMethodID(env, owner_class, "onClipboard", "([B)V") : NULL;
+        on_cursor = on_clipboard ? (*env)->GetMethodID(env, owner_class, "onCursor", "([IIIII)V") : NULL;
         (*env)->DeleteLocalRef(env, owner_class);
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-        methods_ready = on_resize && on_frame && on_clipboard;
+        methods_ready = on_resize && on_frame && on_clipboard && on_cursor;
     }
     int ready = methods_ready;
     pthread_mutex_unlock(&methods_lock);
@@ -336,8 +364,10 @@ Java_com_itsmatin_marionette_android_vnc_VncClient_nativeConnect(JNIEnv *env, jo
     client->GotXCutText = on_cut_text;
     client->canHandleNewFBSize = TRUE;
     client->appData.shareDesktop = TRUE;
-    /* The server draws the pointer into the framebuffer. */
-    client->appData.useRemoteCursor = FALSE;
+    /* The pointer's shape comes apart from the picture, so the app draws it where the pointer is
+       without waiting for the server, and knows when there is none to draw (docs/UX.md item 13). */
+    client->GotCursorShape = on_cursor_shape;
+    client->appData.useRemoteCursor = TRUE;
     client->appData.encodingsString = "copyrect zrle zlib hextile raw";
     /* "Listening" is how LibVNCClient is told the socket is already connected. */
     client->sock = fd;

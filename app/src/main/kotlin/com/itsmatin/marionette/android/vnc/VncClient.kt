@@ -8,7 +8,7 @@ import androidx.annotation.Keep
  * One LibVNCClient `rfbClient`, owned through JNI (`app/src/main/cpp/vnc_jni.c`).
  *
  * Every method must be called on the same thread, the session thread of [VncConnection]: the
- * native callbacks ([onResize], [onFrame], [onClipboard]) run on it, inside [connect] and
+ * native callbacks ([onResize], [onFrame], [onClipboard], [onCursor]) run on it, inside [connect] and
  * [process]. Failure details are kept per thread by the native code, so read them on that thread.
  */
 internal class VncClient(private val callbacks: Callbacks) {
@@ -21,6 +21,9 @@ internal class VncClient(private val callbacks: Callbacks) {
 
         /** The server's clipboard, as sent (see [ClipboardText.decode]). */
         fun clipboard(bytes: ByteArray)
+
+        /** A new pointer shape: [argb] is [width] × [height] Android colours, clear where there is no pointer. */
+        fun cursor(argb: IntArray, width: Int, height: Int, hotspotX: Int, hotspotY: Int)
     }
 
     private var handle = 0L
@@ -71,6 +74,10 @@ internal class VncClient(private val callbacks: Callbacks) {
 
     @Keep
     private fun onClipboard(bytes: ByteArray) = callbacks.clipboard(bytes)
+
+    @Keep
+    private fun onCursor(argb: IntArray, width: Int, height: Int, hotspotX: Int, hotspotY: Int) =
+        callbacks.cursor(argb, width, height, hotspotX, hotspotY)
 
     private external fun nativeConnect(fd: Int, password: ByteArray?): Long
 

@@ -17,6 +17,9 @@ interface AppleSink {
     /** The pointer's shape, or `null` while the Mac hides it. */
     fun cursor(shape: CursorShape?)
 
+    /** The Mac hid its pointer, or showed it again; told apart from a shape that has not come yet. */
+    fun pointerHidden(hidden: Boolean) = Unit
+
     fun layout(layout: DisplayLayout)
 
     /** The Mac's user ended the session; the connection closes next. */
@@ -176,10 +179,12 @@ class AppleEngine(
             is ServerEvent.Status -> when (event.code) {
                 MiscStatus.POINTER_HIDDEN -> {
                     pointerHidden = true
+                    sink.pointerHidden(true)
                     sink.cursor(null)
                 }
                 MiscStatus.POINTER_SHOWN -> {
                     pointerHidden = false
+                    sink.pointerHidden(false)
                     sink.cursor(cursor)
                 }
                 MiscStatus.SESSION_ENDED_BY_USER -> sink.endedByUser()

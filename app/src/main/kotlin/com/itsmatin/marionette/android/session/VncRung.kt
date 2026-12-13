@@ -101,7 +101,7 @@ class VncRemote(host: String, port: Int, password: ByteArray?) : RemoteConnectio
 
     override val info: ServerInfo get() = checkNotNull(serverInfo)
     override val frame: StateFlow<Frame?> = connection.frame
-    override val cursor: StateFlow<CursorShape?> = MutableStateFlow(null)
+    override val cursor: StateFlow<CursorShape?> = connection.cursor
     override val displays: StateFlow<DisplayLayout?> = MutableStateFlow(null)
     override val supportsClipboard = true
     override val isEncrypted = false
