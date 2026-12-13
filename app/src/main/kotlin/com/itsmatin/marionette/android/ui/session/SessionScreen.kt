@@ -101,7 +101,7 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
         val current = frame
         val viewport = state.viewport
         val cursorImage = remember(cursor) {
-            cursor?.let { shape ->
+            cursor?.takeIf { it.width > 0 && it.height > 0 }?.let { shape ->
                 android.graphics.Bitmap.createBitmap(shape.argb, shape.width, shape.height, android.graphics.Bitmap.Config.ARGB_8888)
                     .asImageBitmap()
             }

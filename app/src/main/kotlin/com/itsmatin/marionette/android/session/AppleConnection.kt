@@ -32,6 +32,7 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -61,7 +62,6 @@ object AppleRung {
         port: Int,
         request: RungRequest,
         viewOnly: Boolean,
-        shareClipboard: Boolean,
         prompts: ConnectionPrompts,
     ): AppleConnection {
         var rejected = false
@@ -79,7 +79,8 @@ object AppleRung {
                     socket.getOutputStream(),
                     AppleHandshake.Config(
                         viewerMode = if (viewOnly) ViewerMode.OBSERVE else ViewerMode.CONTROL,
-                        watchesPasteboard = shareClipboard,
+                        // Apple's pasteboard is not read yet (pasting types the text), so it is not asked for.
+                        watchesPasteboard = false,
                         requiresEncryption = request.requiresEncryption,
                     ),
                 )
@@ -106,6 +107,12 @@ object AppleRung {
                 }
             } catch (error: IOException) {
                 throw ConnectionException(failure(error, host))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: RuntimeException) {
+                // What a server sends before it proves anything must not end the app.
+                Log.w(TAG, "Handshake failed", error)
+                throw ConnectionException(ConnectionFailure.ProtocolViolation(error.message))
             } finally {
                 if (!handedOver) runCatching { socket.close() }
             }

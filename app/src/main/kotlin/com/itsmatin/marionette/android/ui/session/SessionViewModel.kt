@@ -28,6 +28,7 @@ import com.itsmatin.marionette.android.session.ConnectionLadder
 import com.itsmatin.marionette.android.session.ConnectionPrompts
 import com.itsmatin.marionette.android.session.CredentialRequest
 import com.itsmatin.marionette.android.session.Credentials
+import com.itsmatin.marionette.android.session.KnownCredentials
 import com.itsmatin.marionette.android.session.RemoteConnection
 import com.itsmatin.marionette.android.session.SessionChoice
 import com.itsmatin.marionette.android.session.SessionChoiceRequest
@@ -129,21 +130,8 @@ class SessionViewModel(
     private var viewWidth = 0f
     private var viewHeight = 0f
 
-    /** The computer's own password: saved, or typed earlier in this session. */
-    private var password: ByteArray? = null
-    private var username: String = ""
-    private var passwordIsSaved = false
+    private val known = KnownCredentials()
     private var savedIsProtected = false
-
-    /** The saved password was turned down; a typed one that works replaces or removes it. */
-    private var savedRejected = false
-
-    /** A password typed for a Mac's plain VNC rung. Kept for this session only, never saved. */
-    private var fallbackPassword: ByteArray? = null
-
-    /** What the person typed last, to keep once the connection it was for succeeds. */
-    private var typed: Credentials? = null
-    private var typedForFallback = false
     private var credentialAnswer: CompletableDeferred<Credentials?>? = null
     private var choiceAnswer: CompletableDeferred<SessionChoice?>? = null
     private var acceptedChoice: SessionChoice? = null
@@ -164,7 +152,7 @@ class SessionViewModel(
                 return@launch
             }
             clipboard = ClipboardBridge(enabled = computer.config.shareClipboard)
-            username = computer.config.username
+            known.username = computer.config.username
             _uiState.update { it.copy(computer = computer, status = SessionStatus.Connecting) }
             loadPasswordAndConnect()
         }
@@ -177,7 +165,7 @@ class SessionViewModel(
         when (secrets.status(computer)) {
             SecretStore.Status.NONE -> connect()
             SecretStore.Status.SAVED -> {
-                setPassword(runCatching { secrets.password(computer) }.getOrNull(), saved = true)
+                known.setOwn(runCatching { secrets.password(computer) }.getOrNull(), saved = true)
                 connect()
             }
             SecretStore.Status.PROTECTED -> {
@@ -193,7 +181,7 @@ class SessionViewModel(
         val computer = _uiState.value.computer ?: return
         viewModelScope.launch {
             if (success) {
-                setPassword(
+                known.setOwn(
                     try {
                         secrets.password(computer)
                     } catch (_: GeneralSecurityException) {
@@ -206,19 +194,12 @@ class SessionViewModel(
         }
     }
 
-    private fun setPassword(value: ByteArray?, saved: Boolean) {
-        password?.fill(0)
-        password = value
-        passwordIsSaved = saved && value != null
-    }
-
     private fun connect() {
         val computer = _uiState.value.computer ?: return
         closeConnection()
         connectJob?.cancel()
         promptCancelled = false
-        typed?.password?.fill(0)
-        typed = null
+        known.discardTyped()
         connectJob = viewModelScope.launch {
             val own = computer.backend
             val requiresServerAuthentication =
@@ -235,7 +216,7 @@ class SessionViewModel(
                     requiresEncryption = requiresEncryption,
                 ) { backend, request ->
                     when (backend) {
-                        Backend.APPLE -> AppleRung.connect(host, port, request, computer.config.viewOnly, computer.config.shareClipboard, prompts)
+                        Backend.APPLE -> AppleRung.connect(host, port, request, computer.config.viewOnly, prompts)
                         Backend.VNC -> VncRung.connect(host, port, request, prompts)
                     }
                 }
@@ -252,34 +233,20 @@ class SessionViewModel(
     /** The questions the ladder's rungs ask, answered from memory where they may be. */
     private val prompts = object : ConnectionPrompts {
         override suspend fun credentials(request: CredentialRequest): Credentials? {
-            if (request.fromFallbackRung) {
-                val known = fallbackPassword
-                if (request.attempt == 1 && !request.rejected && known != null) return Credentials("", known.copyOf(), false)
-            } else {
-                if (request.rejected && passwordIsSaved) savedRejected = true
-                val known = password
-                val nameKnown = !request.needsUsername || username.isNotEmpty()
-                if (request.attempt == 1 && !request.rejected && known != null && nameKnown) {
-                    return Credentials(username, known.copyOf(), false)
-                }
-            }
+            known.withoutAsking(request)?.let { return it }
             val answer = CompletableDeferred<Credentials?>()
             credentialAnswer = answer
-            _uiState.update { it.copy(credentialPrompt = CredentialPrompt(request, username), waitingFor = null) }
+            _uiState.update { it.copy(credentialPrompt = CredentialPrompt(request, known.username), waitingFor = null) }
             val given = answer.await()
             _uiState.update { it.copy(credentialPrompt = null) }
             if (given == null) {
                 promptCancelled = true
                 return null
             }
-            typed?.password?.fill(0)
-            typed = given
-            typedForFallback = request.fromFallbackRung
-            return Credentials(given.username, given.password.copyOf(), given.remember)
+            return known.typed(request, given)
         }
 
-        override fun knownPassword(fromFallbackRung: Boolean): ByteArray? =
-            (if (fromFallbackRung) fallbackPassword else password)?.copyOf()
+        override fun knownPassword(fromFallbackRung: Boolean): ByteArray? = known.known(fromFallbackRung)
 
         override suspend fun sessionChoice(request: SessionChoiceRequest): SessionChoice? {
             acceptedChoice?.let { if (!request.declined && it in request.choices) return it }
@@ -311,7 +278,7 @@ class SessionViewModel(
 
     private suspend fun connected(computer: Computer, own: Backend, outcome: ConnectionLadder.Outcome<RemoteConnection>) {
         val session = outcome.session
-        keepTypedCredentials(computer, outcome.usesOwnProtocol)
+        // Attached first, so that a cancel from here on closes it.
         attach(session)
         reconnectAttempt = 0
         val fellBack = outcome.fallbacks.isNotEmpty() && own == Backend.APPLE && !session.isEncrypted
@@ -319,17 +286,19 @@ class SessionViewModel(
             it.copy(
                 status = SessionStatus.Connected,
                 info = session.info,
-                hasLoginPassword = password != null && outcome.usesOwnProtocol,
                 isEncrypted = session.isEncrypted,
                 unencryptedFallback = fellBack,
             )
         }
 
+        keepTypedCredentials(computer, outcome.usesOwnProtocol)
+        _uiState.update { it.copy(hasLoginPassword = known.password != null && outcome.usesOwnProtocol) }
+
         // What this connection showed about the computer, for the next one.
         val backend = ConnectionLadder.detectedBackend(outcome, own, computer.isFirstContact) ?: own
         val config = computer.config.copy(
             backend = backend,
-            username = if (outcome.usesOwnProtocol && backend == Backend.APPLE && username.isNotEmpty()) username else computer.config.username,
+            username = if (outcome.usesOwnProtocol && backend == Backend.APPLE && known.username.isNotEmpty()) known.username else computer.config.username,
         )
         if (config != computer.config) repository.update(computer.copy(config = config))
         repository.markConnected(computer.id, if (outcome.backend == Backend.APPLE) "apple" else "vnc")
@@ -342,31 +311,20 @@ class SessionViewModel(
 
     /** A typed password that worked becomes the session's; on the computer's own rung it may be saved. */
     private suspend fun keepTypedCredentials(computer: Computer, ownRung: Boolean) {
-        val given = typed ?: return
-        typed = null
-        if (typedForFallback == ownRung) {
-            // Typed for a rung that did not connect: an account password must not become a VNC one.
-            given.password.fill(0)
-            return
-        }
-        if (typedForFallback) {
-            fallbackPassword?.fill(0)
-            fallbackPassword = given.password
-            return
-        }
-        setPassword(given.password, saved = false)
-        if (given.username.isNotEmpty()) username = given.username
+        val given = known.connected(ownRung) ?: return
         try {
             if (given.remember) {
                 secrets.savePassword(computer, given.password, protected = savedIsProtected)
-                passwordIsSaved = true
-            } else if (savedRejected) {
+                known.markSaved()
+            } else if (known.savedRejected) {
                 // The saved password no longer works; keeping it would only fail again.
                 secrets.forgetPassword(computer.id)
+                known.savedRejected = false
             }
-            savedRejected = false
         } catch (error: Exception) {
             Log.w(TAG, "Could not save the password", error)
+        } finally {
+            given.password.fill(0)
         }
     }
 
@@ -432,7 +390,7 @@ class SessionViewModel(
         reconnectJob?.cancel()
         reconnectAttempt = 0
         _uiState.update { it.copy(status = SessionStatus.Connecting) }
-        if (password != null) {
+        if (known.password != null) {
             connect()
         } else {
             viewModelScope.launch { loadPasswordAndConnect() }
@@ -483,9 +441,7 @@ class SessionViewModel(
 
     override fun onCleared() {
         closeConnection()
-        password?.fill(0)
-        fallbackPassword?.fill(0)
-        typed?.password?.fill(0)
+        known.wipe()
     }
 
     // endregion
@@ -615,10 +571,10 @@ class SessionViewModel(
 
     /** Types the password the session signed in with. It goes on no clipboard. */
     fun typeLoginPassword() {
-        val known = password ?: return
-        if (!_uiState.value.acceptsInput) return
+        val password = known.password ?: return
+        if (!_uiState.value.acceptsInput || !_uiState.value.hasLoginPassword) return
         releaseHeldInput()
-        send(translator.text(String(known), emptySet()))
+        send(translator.text(String(password), emptySet()))
     }
 
     private fun remoteClipboard(text: String) {
