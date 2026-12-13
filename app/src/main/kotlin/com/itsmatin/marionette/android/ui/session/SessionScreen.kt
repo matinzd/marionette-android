@@ -286,6 +286,9 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                             dstSize = IntSize((shape.width * scale).roundToInt().coerceAtLeast(1), (shape.height * scale).roundToInt().coerceAtLeast(1)),
                         )
                     }
+                    display.value.loupe?.let { finger ->
+                        drawLoupe(current.bitmap.asImageBitmap(), viewport, androidx.compose.ui.geometry.Offset(finger.x, finger.y))
+                    }
                 }
             }
         }

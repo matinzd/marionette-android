@@ -129,7 +129,12 @@ data class SessionUiState(
  * Where the picture is and where the pointer is. Apart from the screen's state, since they change
  * on every step of a pinch, a pan or a pointer move: only drawing reads them.
  */
-data class SessionDisplay(val viewport: Viewport? = null, val pointer: RemotePoint? = null)
+data class SessionDisplay(
+    val viewport: Viewport? = null,
+    val pointer: RemotePoint? = null,
+    /** Where the finger holding a long press is, in view pixels, while the loupe shows. */
+    val loupe: ViewPoint? = null,
+)
 
 data class CredentialPrompt(val request: CredentialRequest, val username: String)
 
@@ -193,6 +198,7 @@ class SessionViewModel(
 
     /** The Mac hid its pointer. */
     private var pointerHidden = false
+    private var loupeAt: ViewPoint? = null
     private var viewWidth = 0f
     private var viewHeight = 0f
     private var coveredBottom = 0f
@@ -686,7 +692,11 @@ class SessionViewModel(
 
     private fun publishViewport() {
         val viewport = mapper.viewport
-        _display.value = SessionDisplay(viewport.takeIf { it.remoteWidth > 0 }, mapper.pointer.takeIf { viewport.remoteWidth > 0 })
+        _display.value = SessionDisplay(
+            viewport.takeIf { it.remoteWidth > 0 },
+            mapper.pointer.takeIf { viewport.remoteWidth > 0 },
+            loupeAt.takeIf { viewport.remoteWidth > 0 },
+        )
         // Unchanged values do not emit, so the screen recomposes only when these change.
         _uiState.update { it.copy(zoomMode = viewport.mode, remoteWidth = viewport.remoteWidth, remoteHeight = viewport.remoteHeight) }
     }
@@ -694,6 +704,17 @@ class SessionViewModel(
     private fun updateStockPointer() {
         val shows = StockPointer.shows(mapper.mode, _cursor.value, pointerHidden, connection?.drawsPointer == true)
         _uiState.update { it.copy(stockPointer = shows) }
+    }
+
+    /**
+     * Shows the loupe over the finger at [at], or puts it away with `null`. Only in touch mode
+     * with a session that takes input: there the finger aims, and the loupe shows at what.
+     */
+    fun loupe(at: ViewPoint?) {
+        val shown = at?.takeIf { takesTouch && mapper.mode == InputMode.TOUCH }
+        if (shown == loupeAt) return
+        loupeAt = shown
+        publishViewport()
     }
 
     /** A touch can click: the session takes input and the first frame came. */
@@ -822,6 +843,7 @@ class SessionViewModel(
     fun setInputMode(mode: InputMode) {
         flushRightClick()
         send(mapper.cancel().events)
+        loupe(null)
         mapper.mode = mode
         _uiState.update { it.copy(inputMode = mode) }
         updateStockPointer()

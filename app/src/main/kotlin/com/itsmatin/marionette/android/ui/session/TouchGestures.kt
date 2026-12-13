@@ -70,11 +70,13 @@ class TouchGestures(
         // Felt, since lifting now right-clicks and moving drags; not when nothing can be clicked.
         if (viewModel.takesTouch) onLongPress()
         viewModel.gesture { longPress(last.view()) }
+        viewModel.loupe(last.view())
     }
 
     /** The system took the touch away (Android's ACTION_CANCEL, or the screen went away). */
     fun cancel() {
         // Nothing is clicked and nothing carries on; a held button is let go where it is.
+        viewModel.loupe(null)
         if (phase == GesturePhase.ZOOMING) viewModel.zoomEnded() else viewModel.gesture { cancel() }
     }
 
@@ -82,6 +84,7 @@ class TouchGestures(
     fun event(touches: List<Touch>, time: Long): Boolean {
         val pressed = touches.filter { it.pressed }
         if (pressed.isEmpty()) {
+            viewModel.loupe(null)
             when (phase) {
                 GesturePhase.PENDING -> viewModel.gesture { tap(last.view()) }
                 GesturePhase.MOVING, GesturePhase.LONG_PRESSED -> {
@@ -125,6 +128,7 @@ class TouchGestures(
                 val delta = position - last
                 last = position
                 viewModel.gesture { drag(position.view(), delta.view()) }
+                if (phase == GesturePhase.LONG_PRESSED) viewModel.loupe(position.view())
             }
             GesturePhase.TWO_PENDING, GesturePhase.SCROLLING, GesturePhase.ZOOMING -> {
                 if (phase == GesturePhase.TWO_PENDING) {
