@@ -121,7 +121,8 @@ class EditorViewModel(
             val fields = state.fields
             val existing = loaded
             val computer = if (existing == null) {
-                repository.add(fields.name.trim(), fields.toConfig(ComputerConfig()))
+                // Kept, so a second Save after a failed password save updates rather than adds.
+                repository.add(fields.name.trim(), fields.toConfig(ComputerConfig())).also { loaded = it }
             } else {
                 existing.copy(name = fields.name.trim(), config = fields.toConfig(existing.config)).also { repository.update(it) }
             }
