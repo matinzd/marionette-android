@@ -122,6 +122,8 @@ mode). v1 keeps one open session at a time (see Open questions).
   (kotlinx.serialization, `ignoreUnknownKeys = true`, defaults on every field) so new options need no
   migration. Thumbnails as JPEG files in `filesDir/thumbnails/<id>.jpg`, not in the database.
 - **Preferences:** Jetpack DataStore (Preferences), same key names as above.
+  *`session.zoomMode` also takes `fill` (cover the screen, crop the longer side), which iOS does
+  not have; iOS reads it as `fit`.*
 - **Secrets:** one AES-256-GCM key in Android Keystore (StrongBox when present). Secrets are encrypted
   with it and stored in a DataStore file `secrets.pb`, keyed the same way as the original
   (kind + computer id + host:port + route). For "Require biometrics", use a second Keystore key with

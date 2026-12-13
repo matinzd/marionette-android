@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.itsmatin.marionette.android.ard.CursorShape
 import com.itsmatin.marionette.android.ard.DisplayLayout
 import com.itsmatin.marionette.android.data.AppPreferences
+import com.itsmatin.marionette.android.data.SessionChoices
 import com.itsmatin.marionette.android.data.Computer
 import com.itsmatin.marionette.android.data.ComputerConfig
 import com.itsmatin.marionette.android.data.ComputerRepository
@@ -30,6 +31,7 @@ import com.itsmatin.marionette.android.input.RemotePoint
 import com.itsmatin.marionette.android.input.Shortcut
 import com.itsmatin.marionette.android.input.ViewPoint
 import com.itsmatin.marionette.android.input.Viewport
+import com.itsmatin.marionette.android.input.ZoomMode
 import com.itsmatin.marionette.android.session.AppleRung
 import com.itsmatin.marionette.android.session.Backend
 import com.itsmatin.marionette.android.session.ConnectionException
@@ -125,6 +127,8 @@ class SessionViewModel(
     private val localNetworkAllowed: () -> Boolean = { true },
     /** Keeps a reduced copy of the last frame as the computer's library thumbnail. */
     private val saveThumbnail: (Bitmap) -> Unit = {},
+    /** Keeps the zoom mode and other choices made on the session screen for the next session. */
+    private val choices: SessionChoices = SessionChoices.None,
     /** Connects one rung of the ladder; tests replace the network. */
     private val rung: suspend (Computer, Backend, RungRequest, ConnectionPrompts) -> RemoteConnection = ::connectRung,
 ) : ViewModel() {
@@ -182,6 +186,7 @@ class SessionViewModel(
             mapper.naturalScrolling = preferences.naturalScrolling
             mapper.pointerSpeed = preferences.pointerSpeed
             mapper.mode = preferences.inputMode
+            mapper.viewport = mapper.viewport.copy(mode = preferences.zoomMode)
             _uiState.update { it.copy(inputMode = preferences.inputMode) }
             known.username = computer.config.username
             _uiState.update { it.copy(computer = computer, status = SessionStatus.Connecting) }
@@ -611,12 +616,16 @@ class SessionViewModel(
     fun zoomEnded() {
         mapper.zoomEnded()
         _uiState.update { it.copy(viewport = mapper.viewport) }
+        // A pinch that snapped to a mode chose it; a free zoom is not kept.
+        val mode = mapper.viewport.mode
+        if (mode != ZoomMode.FREE) viewModelScope.launch { choices.setZoomMode(mode) }
     }
 
-    fun setZoom(actualSize: Boolean) {
-        val viewport = mapper.viewport
-        mapper.viewport = viewport.zoomedTo(if (actualSize) viewport.actualSizeZoom else 1f)
+    /** Fit, fill or actual size, kept for the next session. */
+    fun setZoomMode(mode: ZoomMode) {
+        mapper.viewport = mapper.viewport.withMode(mode)
         _uiState.update { it.copy(viewport = mapper.viewport) }
+        viewModelScope.launch { choices.setZoomMode(mode) }
     }
 
     fun setInputMode(mode: InputMode) {

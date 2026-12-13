@@ -3,6 +3,7 @@ package com.itsmatin.marionette.android.data
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import com.itsmatin.marionette.android.input.InputMode
+import com.itsmatin.marionette.android.input.ZoomMode
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -43,9 +44,16 @@ class AppPreferencesTest {
         repository.setPointerSpeed(0.1f)
         repository.setClipboardMode(ClipboardMode.AUTOMATIC)
 
-        assertEquals(AppPreferences(InputMode.TRACKPAD, false, 0.5f, ClipboardMode.AUTOMATIC), repository.current())
+        repository.setZoomMode(ZoomMode.ACTUAL_SIZE)
+
+        assertEquals(AppPreferences(InputMode.TRACKPAD, false, 0.5f, ClipboardMode.AUTOMATIC, ZoomMode.ACTUAL_SIZE), repository.current())
         val raw = store.data.first()
         assertEquals("automatic", raw[PreferencesRepository.CLIPBOARD_MODE])
         assertEquals("trackpad", raw[PreferencesRepository.INPUT_MODE])
+        assertEquals("actualSize", raw[PreferencesRepository.ZOOM_MODE])
+
+        // A free zoom is not a choice to keep: the next session fits.
+        repository.setZoomMode(ZoomMode.FREE)
+        assertEquals(ZoomMode.FIT, repository.current().zoomMode)
     }
 }

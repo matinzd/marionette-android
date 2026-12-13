@@ -60,6 +60,8 @@
     <string name="more">More</string>
     <string name="scale_to_fit">Scale to Fit</string>
     <string name="actual_size">Actual Size</string>
+    <string name="fill_screen">Fill Screen</string>
+    <string name="zoom">Zoom</string>
     <string name="sign_in_title">Sign In to %1$s</string>
     <string name="sign_in_body">Enter the VNC password for this computer.</string>
     <string name="password_not_accepted">The user name or password was not accepted.</string>

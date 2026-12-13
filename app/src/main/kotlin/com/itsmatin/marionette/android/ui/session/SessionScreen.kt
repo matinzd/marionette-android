@@ -25,6 +25,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.CropFree
+import androidx.compose.material.icons.filled.FitScreen
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardCommandKey
 import androidx.compose.material.icons.filled.LockOpen
@@ -71,6 +75,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -83,6 +88,8 @@ import com.itsmatin.marionette.android.ard.DisplayLayout
 import com.itsmatin.marionette.android.input.HardwareKeys
 import com.itsmatin.marionette.android.input.InputMode
 import com.itsmatin.marionette.android.input.Shortcut
+import com.itsmatin.marionette.android.input.Viewport
+import com.itsmatin.marionette.android.input.ZoomMode
 import com.itsmatin.marionette.android.ui.DeviceUnlock
 import com.itsmatin.marionette.android.ui.HelpSheet
 import com.itsmatin.marionette.android.ui.LocalNetwork
@@ -459,11 +466,12 @@ private fun ControlStrip(
                         contentDescription = stringResource(if (trackpad) R.string.switch_to_touch else R.string.switch_to_trackpad),
                     )
                 }
+                ZoomButton(state.viewport, onMode = viewModel::setZoomMode)
                 PasteMenu(state.hasLoginPassword, onPaste = viewModel::paste, onPassword = viewModel::typeLoginPassword)
                 ShortcutMenu(onShortcut = viewModel::shortcut)
                 MoreMenu(
-                    actualSize = (state.viewport?.zoom ?: 1f) > 1f,
-                    onZoom = viewModel::setZoom,
+                    zoomMode = state.viewport?.mode,
+                    onZoom = viewModel::setZoomMode,
                     displays = state.displays,
                     onDisplay = viewModel::selectDisplay,
                     onDisconnect = onDisconnect,
@@ -521,8 +529,8 @@ private fun ShortcutMenu(onShortcut: (Shortcut) -> Unit) {
 
 @Composable
 private fun MoreMenu(
-    actualSize: Boolean,
-    onZoom: (Boolean) -> Unit,
+    zoomMode: ZoomMode?,
+    onZoom: (ZoomMode) -> Unit,
     displays: DisplayLayout?,
     onDisplay: (Long?) -> Unit,
     onDisconnect: () -> Unit,
@@ -533,10 +541,9 @@ private fun MoreMenu(
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(if (actualSize) R.string.scale_to_fit else R.string.actual_size)) },
-                onClick = { open = false; onZoom(!actualSize) },
-            )
+            for (mode in listOf(ZoomMode.FIT, ZoomMode.FILL, ZoomMode.ACTUAL_SIZE)) {
+                DisplayItem(stringResource(zoomModeName(mode)), zoomMode == mode) { open = false; onZoom(mode) }
+            }
             if (displays != null) {
                 HorizontalDivider()
                 DisplayItem(stringResource(R.string.all_displays), displays.currentScreen == null) { open = false; onDisplay(null) }
@@ -550,6 +557,33 @@ private fun MoreMenu(
             }
             DropdownMenuItem(text = { Text(stringResource(R.string.disconnect)) }, onClick = { open = false; onDisconnect() })
         }
+    }
+}
+
+private fun zoomModeName(mode: ZoomMode) = when (mode) {
+    ZoomMode.FIT, ZoomMode.FREE -> R.string.scale_to_fit
+    ZoomMode.FILL -> R.string.fill_screen
+    ZoomMode.ACTUAL_SIZE -> R.string.actual_size
+}
+
+/** Steps through fit, fill and actual size. The glyph shows the mode now in use. */
+@Composable
+private fun ZoomButton(viewport: Viewport?, onMode: (ZoomMode) -> Unit) {
+    val mode = viewport?.mode ?: ZoomMode.FIT
+    val current = if (mode == ZoomMode.FREE) stringResource(R.string.zoom) else stringResource(zoomModeName(mode))
+    IconButton(
+        onClick = { viewport?.let { onMode(it.nextMode()) } },
+        modifier = Modifier.semantics { stateDescription = current },
+    ) {
+        Icon(
+            when (mode) {
+                ZoomMode.FIT -> Icons.Filled.FitScreen
+                ZoomMode.FILL -> Icons.Filled.Fullscreen
+                ZoomMode.ACTUAL_SIZE -> Icons.Filled.CropFree
+                ZoomMode.FREE -> Icons.Filled.ZoomIn
+            },
+            contentDescription = stringResource(R.string.zoom),
+        )
     }
 }
 

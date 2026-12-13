@@ -66,6 +66,7 @@ fun MainNavigation() {
                             loadPreferences = preferences::current,
                             localNetworkAllowed = { LocalNetwork.isGranted(context) },
                             saveThumbnail = { frame -> context.app.saveThumbnail(key.computerId, frame) },
+                            choices = preferences,
                         )
                     },
                     onClose = { backStack.removeLastOrNull() },

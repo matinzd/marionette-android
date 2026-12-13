@@ -1,5 +1,6 @@
 package com.itsmatin.marionette.android.input
 
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -12,10 +13,32 @@ data class ViewPoint(val x: Float, val y: Float) {
 /** A framebuffer pixel. */
 data class RemotePoint(val x: Int, val y: Int)
 
+/** How the framebuffer is sized in the view. Raw values follow the iOS app's `session.zoomMode`. */
+enum class ZoomMode(val raw: String) {
+    /** The whole framebuffer, letterboxed; fitted again whenever the view or the framebuffer changes size. */
+    FIT("fit"),
+
+    /** The view covered edge to edge, cropping the longer side; filled again after a rotation. */
+    FILL("fill"),
+
+    /** One framebuffer pixel per view pixel. */
+    ACTUAL_SIZE("actualSize"),
+
+    /** Whatever the person pinched to. Never stored. */
+    FREE("free"),
+    ;
+
+    companion object {
+        /** A stored mode; anything else, [FREE] included, is [FIT]. */
+        fun of(raw: String?): ZoomMode = entries.firstOrNull { it.raw == raw && it != FREE } ?: FIT
+    }
+}
+
 /**
  * How the remote framebuffer sits in the view: fitted and centred at [zoom] 1, bigger when zoomed
  * in, and never smaller than fitted. [offset] is where the framebuffer's top-left corner is.
- * Immutable; every change returns a new viewport with the offset clamped.
+ * [mode] is applied again on every resize. Immutable; every change returns a new viewport with
+ * the offset clamped.
  */
 data class Viewport(
     val viewWidth: Float,
@@ -24,12 +47,15 @@ data class Viewport(
     val remoteHeight: Int,
     val zoom: Float = 1f,
     val offset: ViewPoint = ViewPoint(0f, 0f),
+    val mode: ZoomMode = ZoomMode.FIT,
 ) {
     /** View pixels per framebuffer pixel. */
     val scale: Float get() = fitScale * zoom
 
+    private val hasSize: Boolean get() = remoteWidth > 0 && remoteHeight > 0 && viewWidth > 0f && viewHeight > 0f
+
     private val fitScale: Float
-        get() = if (remoteWidth <= 0 || remoteHeight <= 0) 1f else min(viewWidth / remoteWidth, viewHeight / remoteHeight)
+        get() = if (!hasSize) 1f else min(viewWidth / remoteWidth, viewHeight / remoteHeight)
 
     val contentWidth: Float get() = remoteWidth * scale
     val contentHeight: Float get() = remoteHeight * scale
@@ -37,8 +63,15 @@ data class Viewport(
     /** The framebuffer is bigger than the view, so a finger can move it. */
     val isPannable: Boolean get() = contentWidth > viewWidth + 0.5f || contentHeight > viewHeight + 0.5f
 
-    /** The zoom at which one framebuffer pixel is one view pixel ("Actual Size"). */
+    /** The zoom at which one framebuffer pixel is one view pixel ("Actual Size"), never below fitted. */
     val actualSizeZoom: Float get() = max(1f, 1f / fitScale)
+
+    /** The zoom at which the framebuffer covers the whole view. */
+    val fillZoom: Float
+        get() = if (!hasSize) 1f else max(viewWidth / remoteWidth, viewHeight / remoteHeight) / fitScale
+
+    /** The furthest a pinch goes: [MAX_ZOOM], or further when filling or twice actual size needs it. */
+    val maxZoom: Float get() = maxOf(MAX_ZOOM, fillZoom, 2 * actualSizeZoom)
 
     /** The framebuffer pixel under a view point, always a valid pixel. */
     fun toRemote(point: ViewPoint): RemotePoint = RemotePoint(
@@ -49,17 +82,40 @@ data class Viewport(
     /** The view point at the centre of a framebuffer pixel. */
     fun toView(point: RemotePoint): ViewPoint = ViewPoint(offset.x + (point.x + 0.5f) * scale, offset.y + (point.y + 0.5f) * scale)
 
-    fun resized(viewWidth: Float, viewHeight: Float, remoteWidth: Int, remoteHeight: Int): Viewport =
-        copy(viewWidth = viewWidth, viewHeight = viewHeight, remoteWidth = remoteWidth, remoteHeight = remoteHeight).clamped()
+    /**
+     * The view or the framebuffer changed size: the mode is applied again, and a free zoom keeps
+     * the framebuffer point that was in the middle of the view in the middle.
+     */
+    fun resized(viewWidth: Float, viewHeight: Float, remoteWidth: Int, remoteHeight: Int): Viewport {
+        val centre = if (hasSize) {
+            ViewPoint((this.viewWidth / 2 - offset.x) / scale / this.remoteWidth, (this.viewHeight / 2 - offset.y) / scale / this.remoteHeight)
+        } else {
+            ViewPoint(0.5f, 0.5f)
+        }
+        val sized = copy(viewWidth = viewWidth, viewHeight = viewHeight, remoteWidth = remoteWidth, remoteHeight = remoteHeight)
+        val zoom = (if (mode == ZoomMode.FREE) zoom else sized.zoomFor(mode)).coerceIn(1f, sized.maxZoom)
+        val scale = sized.fitScale * zoom
+        return sized.copy(
+            zoom = zoom,
+            offset = ViewPoint(viewWidth / 2 - centre.x * remoteWidth * scale, viewHeight / 2 - centre.y * remoteHeight * scale),
+        ).clamped()
+    }
 
     /** Zooms by [factor] keeping the framebuffer point under [focus] where it is. */
     fun zoomedBy(factor: Float, focus: ViewPoint): Viewport = zoomedTo(zoom * factor, focus)
 
-    fun zoomedTo(newZoom: Float, focus: ViewPoint = ViewPoint(viewWidth / 2, viewHeight / 2)): Viewport {
-        val target = newZoom.coerceIn(1f, max(MAX_ZOOM, actualSizeZoom))
-        val ratio = target / zoom
-        val newOffset = ViewPoint(focus.x - (focus.x - offset.x) * ratio, focus.y - (focus.y - offset.y) * ratio)
-        return copy(zoom = target, offset = newOffset).clamped()
+    /** A free zoom, keeping the framebuffer point under [focus] where it is. */
+    fun zoomedTo(newZoom: Float, focus: ViewPoint = centre): Viewport = scaledTo(newZoom, focus).copy(mode = ZoomMode.FREE)
+
+    /** Switches to [mode], zooming about the middle of the view. */
+    fun withMode(mode: ZoomMode): Viewport = if (mode == ZoomMode.FREE) copy(mode = mode) else scaledTo(zoomFor(mode), centre).copy(mode = mode)
+
+    /** The mode the zoom button goes to next: fit, fill, actual size, skipping a stop that looks like the one before. */
+    fun nextMode(): ZoomMode {
+        val stops = listOf(ZoomMode.FIT, ZoomMode.FILL, ZoomMode.ACTUAL_SIZE)
+            .fold(listOf<ZoomMode>()) { kept, mode -> if (kept.any { close(zoomFor(it), zoomFor(mode)) }) kept else kept + mode }
+        val index = stops.indexOf(mode)
+        return if (index < 0) ZoomMode.FIT else stops[(index + 1) % stops.size]
     }
 
     fun pannedBy(delta: ViewPoint): Viewport = copy(offset = offset + delta).clamped()
@@ -74,8 +130,30 @@ data class Viewport(
         return if (dx == 0f && dy == 0f) this else pannedBy(ViewPoint(dx, dy))
     }
 
-    /** A zoom within [SNAP] of fitted becomes fitted, so a pinch back out lands exactly on it. */
-    fun snapped(): Viewport = if (zoom != 1f && zoom < 1f + SNAP) zoomedTo(1f) else this
+    /** A free zoom close to fit, fill or actual size becomes that mode, so a pinch lands exactly on it. */
+    fun snapped(): Viewport {
+        if (mode != ZoomMode.FREE) return this
+        val stop = listOf(ZoomMode.FIT, ZoomMode.FILL, ZoomMode.ACTUAL_SIZE).firstOrNull { close(zoom, zoomFor(it)) } ?: return this
+        return scaledTo(zoomFor(stop), centre).copy(mode = stop)
+    }
+
+    private val centre: ViewPoint get() = ViewPoint(viewWidth / 2, viewHeight / 2)
+
+    private fun zoomFor(mode: ZoomMode): Float = when (mode) {
+        ZoomMode.FIT -> 1f
+        ZoomMode.FILL -> fillZoom
+        ZoomMode.ACTUAL_SIZE -> actualSizeZoom
+        ZoomMode.FREE -> zoom
+    }
+
+    private fun close(a: Float, b: Float) = abs(a / b - 1f) < SNAP
+
+    private fun scaledTo(newZoom: Float, focus: ViewPoint): Viewport {
+        val target = newZoom.coerceIn(1f, maxZoom)
+        val ratio = target / zoom
+        val newOffset = ViewPoint(focus.x - (focus.x - offset.x) * ratio, focus.y - (focus.y - offset.y) * ratio)
+        return copy(zoom = target, offset = newOffset).clamped()
+    }
 
     /** Centred along an axis where the framebuffer is smaller than the view; no gaps elsewhere. */
     private fun clamped(): Viewport {

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.itsmatin.marionette.android.input.InputMode
+import com.itsmatin.marionette.android.input.ZoomMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -38,6 +39,8 @@ data class AppPreferences(
     /** Trackpad pointer speed, in [POINTER_SPEED_RANGE]. */
     val pointerSpeed: Float = 1f,
     val clipboardMode: ClipboardMode = ClipboardMode.WHEN_YOU_PASTE,
+    /** How a session sizes the remote screen; a free zoom is not kept. */
+    val zoomMode: ZoomMode = ZoomMode.FIT,
 ) {
     companion object {
         val POINTER_SPEED_RANGE = 0.5f..2f
@@ -45,8 +48,17 @@ data class AppPreferences(
     }
 }
 
+/** What a session screen changes in [AppPreferences] while it is open. Tests pass [None]. */
+interface SessionChoices {
+    suspend fun setZoomMode(mode: ZoomMode)
+
+    object None : SessionChoices {
+        override suspend fun setZoomMode(mode: ZoomMode) = Unit
+    }
+}
+
 /** [AppPreferences] in a Preferences DataStore, under the iOS app's key names (docs/SPEC.md 4.1). */
-class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
+class PreferencesRepository(private val dataStore: DataStore<Preferences>) : SessionChoices {
     val preferences: Flow<AppPreferences> = dataStore.data.map(::read)
 
     suspend fun current(): AppPreferences = preferences.first()
@@ -59,11 +71,16 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setClipboardMode(mode: ClipboardMode) = dataStore.edit { it[CLIPBOARD_MODE] = mode.raw }
 
+    override suspend fun setZoomMode(mode: ZoomMode) {
+        dataStore.edit { if (mode == ZoomMode.FREE) it.remove(ZOOM_MODE) else it[ZOOM_MODE] = mode.raw }
+    }
+
     companion object {
         val INPUT_MODE = stringPreferencesKey("session.inputMode")
         val NATURAL_SCROLLING = booleanPreferencesKey("input.naturalScrolling")
         val POINTER_SPEED = floatPreferencesKey("input.pointerSpeed")
         val CLIPBOARD_MODE = stringPreferencesKey("clipboard.mode")
+        val ZOOM_MODE = stringPreferencesKey("session.zoomMode")
 
         /** Missing or unknown values fall back to the defaults; a speed out of range is clamped. */
         fun read(stored: Preferences): AppPreferences {
@@ -73,6 +90,7 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 naturalScrolling = stored[NATURAL_SCROLLING] ?: defaults.naturalScrolling,
                 pointerSpeed = stored[POINTER_SPEED]?.takeIf { it.isFinite() }?.let(::clampSpeed) ?: defaults.pointerSpeed,
                 clipboardMode = ClipboardMode.of(stored[CLIPBOARD_MODE]),
+                zoomMode = ZoomMode.of(stored[ZOOM_MODE]),
             )
         }
 

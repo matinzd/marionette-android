@@ -1,0 +1,101 @@
+package com.itsmatin.marionette.android.input
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ViewportTest {
+    /** A 1600×1000 framebuffer in a landscape phone view, 2000×900: fitted by height. */
+    private fun landscape(mode: ZoomMode = ZoomMode.FIT) = Viewport(0f, 0f, 0, 0, mode = mode).resized(2000f, 900f, 1600, 1000)
+
+    @Test
+    fun fitLetterboxesAndCentres() {
+        val viewport = landscape()
+        assertEquals(0.9f, viewport.scale, 1e-4f)
+        assertEquals(ViewPoint(280f, 0f), viewport.offset)
+        assertFalse(viewport.isPannable)
+    }
+
+    @Test
+    fun fillCoversTheViewAndCanPanTheRest() {
+        val viewport = landscape(ZoomMode.FILL)
+        assertEquals(1.25f, viewport.scale, 1e-4f)
+        assertEquals(2000f, viewport.contentWidth, 0.01f)
+        assertTrue(viewport.contentHeight > 900f)
+        // Centred, then only as far as the edges.
+        assertEquals(-175f, viewport.offset.y, 0.01f)
+        assertEquals(0f, viewport.pannedBy(ViewPoint(0f, 1000f)).offset.y, 0.01f)
+        assertEquals(-350f, viewport.pannedBy(ViewPoint(0f, -1000f)).offset.y, 0.01f)
+        assertEquals(0f, viewport.pannedBy(ViewPoint(500f, 0f)).offset.x, 0.01f)
+    }
+
+    @Test
+    fun actualSizeIsOnePixelPerPixel() {
+        assertEquals(1f, landscape(ZoomMode.ACTUAL_SIZE).scale, 1e-4f)
+        // A framebuffer smaller than the view is never shown smaller than fitted.
+        val small = Viewport(0f, 0f, 0, 0, mode = ZoomMode.ACTUAL_SIZE).resized(2000f, 900f, 800, 500)
+        assertEquals(1f, small.zoom)
+    }
+
+    @Test
+    fun aRotationAppliesTheModeAgain() {
+        val portrait = landscape(ZoomMode.FILL).resized(900f, 2000f, 1600, 1000)
+        assertEquals(2000f, portrait.contentHeight, 0.01f)
+        val fitted = landscape().zoomedBy(2f, ViewPoint(1000f, 450f)).withMode(ZoomMode.FIT).resized(900f, 2000f, 1600, 1000)
+        assertEquals(900f, fitted.contentWidth, 0.01f)
+    }
+
+    @Test
+    fun aFreeZoomKeepsTheMiddleThroughARotation() {
+        val zoomed = landscape().zoomedBy(2f, ViewPoint(500f, 300f))
+        assertEquals(ZoomMode.FREE, zoomed.mode)
+        val middle = zoomed.toRemote(ViewPoint(1000f, 450f))
+        val rotated = zoomed.resized(900f, 2000f, 1600, 1000)
+        val after = rotated.toRemote(ViewPoint(450f, 1000f))
+        assertEquals(middle.x.toFloat(), after.x.toFloat(), 2f)
+        // Shorter than the portrait view, the picture is centred: the middle row is the framebuffer's.
+        assertEquals(500f, after.y.toFloat(), 2f)
+    }
+
+    @Test
+    fun zoomIsClampedBetweenFitAndTheMaximum() {
+        val viewport = landscape()
+        assertEquals(1f, viewport.zoomedBy(0.1f, ViewPoint(0f, 0f)).zoom)
+        assertEquals(viewport.maxZoom, viewport.zoomedBy(100f, ViewPoint(0f, 0f)).zoom)
+        assertEquals(Viewport.MAX_ZOOM, viewport.maxZoom)
+        // A big framebuffer on a small view may zoom to twice actual size.
+        val big = Viewport(0f, 0f, 0, 0).resized(400f, 300f, 4000, 3000)
+        assertEquals(20f, big.maxZoom)
+    }
+
+    @Test
+    fun aPinchSnapsToTheNearestStop() {
+        val viewport = landscape()
+        val nearFill = viewport.zoomedTo(viewport.fillZoom * 1.03f).snapped()
+        assertEquals(ZoomMode.FILL, nearFill.mode)
+        assertEquals(viewport.fillZoom, nearFill.zoom, 1e-4f)
+        assertEquals(ZoomMode.FIT, viewport.zoomedTo(1.05f).snapped().mode)
+        assertEquals(ZoomMode.FREE, viewport.zoomedTo(2f).snapped().mode)
+    }
+
+    @Test
+    fun theZoomButtonStepsThroughDistinctStops() {
+        val viewport = landscape()
+        assertEquals(ZoomMode.FILL, viewport.nextMode())
+        assertEquals(ZoomMode.ACTUAL_SIZE, viewport.withMode(ZoomMode.FILL).nextMode())
+        assertEquals(ZoomMode.FIT, viewport.withMode(ZoomMode.ACTUAL_SIZE).nextMode())
+        assertEquals(ZoomMode.FIT, viewport.zoomedTo(3f).nextMode())
+        // Same shape as the view: fill is fit, so it is skipped.
+        val same = Viewport(0f, 0f, 0, 0).resized(1600f, 1000f, 3200, 2000)
+        assertEquals(ZoomMode.ACTUAL_SIZE, same.nextMode())
+    }
+
+    @Test
+    fun storedModesReadBackAndAFreeZoomIsNeverStored() {
+        assertEquals(ZoomMode.ACTUAL_SIZE, ZoomMode.of("actualSize"))
+        assertEquals(ZoomMode.FILL, ZoomMode.of("fill"))
+        assertEquals(ZoomMode.FIT, ZoomMode.of("free"))
+        assertEquals(ZoomMode.FIT, ZoomMode.of(null))
+    }
+}
