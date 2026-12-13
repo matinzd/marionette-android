@@ -231,7 +231,10 @@ Key facts for the port:
 - `INTERNET`, `ACCESS_NETWORK_STATE`: connections.
 - `CHANGE_WIFI_MULTICAST_STATE`: hold a multicast lock while browsing for `_rfb._tcp`.
 - `USE_BIOMETRIC`: unlock protected secrets.
-- Local network access permission for newer target SDKs: to confirm (Open question 9).
+- `ACCESS_LOCAL_NETWORK` (runtime, `NEARBY_DEVICES` group): with `targetSdk 37`, Android 17
+  blocks all local network traffic without it, TCP to a saved computer included, and mDNS. Asked
+  for when the library opens and when a session starts. Not asked on Android 16 and earlier,
+  where `INTERNET` grants it (Open question 9).
 - No storage permission: files go through the Storage Access Framework and MediaStore.
 - v2 only, if chosen: `FOREGROUND_SERVICE` and a service type for long background sessions.
 
@@ -305,15 +308,28 @@ Key facts for the port:
 7. Input: Touch mode and Trackpad mode (tap, double tap, long press = right click / drag, two-finger
    scroll as `0x17` kind 11 with phases and momentum, pinch to zoom the local viewport), Scale to Fit
    / Actual Size, natural scrolling, trackpad speed.
+   *Status: done except scroll phases and momentum: two-finger scrolling goes as wheel notches,
+   which the Apple rung sends as `0x17` kind 11 without phases, so there is no momentum and no
+   swipe navigation.*
 8. Keyboard: system keyboard (via a hidden text field) plus a key bar with latching ⌘ ⌥ ⌃ ⇧, Esc, Tab,
    arrows; hardware keyboard; shortcut menu (F15).
 9. Clipboard text both ways, modes When You Paste / Automatic / Off; paste the saved login password.
 10. Secrets in Keystore, optional biometric unlock per computer.
 11. Discovery of `_rfb._tcp` with "On This Network" section.
+    *Status: done (`discovery/`). Services resolve to IP addresses (IPv4 first), not `.local`
+    names, because NsdManager reports addresses. A saved computer is marked "On this network" when
+    its address matches what was found. A found machine is added in one tap ("Add"), or added
+    and connected by tapping its card.*
 12. Errors with recovery actions and help sheets; automatic reconnect with the original policy;
     clean end after ~25 s in the background.
 13. Settings screen (F22 minus Secondary Display Position) and Licences.
+    *Status: done. "Default Input" picks Touch or Trackpad: the iOS input panels it chooses
+    between (Mac keyboard, trackpad deck) are v2. "Automatically" sends copies only on encrypted
+    sessions that carry a clipboard, as on iOS. In v1 that is none, so it acts as "When You
+    Paste".*
 14. Demo computer (simulated back end) for Play review and UI tests.
+    *Status: done (`demo/`): the address `demo`, or "Try the Demo" in the empty library, opens a
+    desktop that echoes the input it receives. It is much smaller than the iOS simulator.*
 
 **Limit of v1:** Full quality only and no SSH tunnel means v1 is in practice for a local network.
 The first Full-quality frame of a 2048 × 1536 screen was 5.8 MB compressed.
@@ -355,7 +371,7 @@ The first Full-quality frame of a 2048 × 1536 screen was 5.8 MB compressed.
    offers to a client that answers `003.008`. This spec puts Apple Standard mode
    with SRP in v1 for that reason. Confirm, or accept a smaller v1 that is VNC-only with a "Not
    Secure" warning.
-4. **SSH discovery.** The README says discovery finds "Macs and SSH servers", and `Info.plist` lists
+4. **SSH discovery.** *Resolved for v1: browse `_rfb._tcp` only, as the iOS code does.* The README says discovery finds "Macs and SSH servers", and `Info.plist` lists
    `_ssh._tcp`, but `Packages/MarionetteKit/Sources/MarionetteKit/BonjourDiscovery.swift` only browses `_rfb._tcp` in the code we read. Should the
    Android app browse `_ssh._tcp` too, and for what?
 5. **HEVC 4:4:4 on Android.** Which target devices decode HEVC Range Extensions 4:4:4 in hardware? If
@@ -367,7 +383,11 @@ The first Full-quality frame of a 2048 × 1536 screen was 5.8 MB compressed.
 7. **Several sessions.** The original allows several open sessions (one High Performance session per
    device). Is one session at a time acceptable for v1?
 8. **Donations and review prompts.** Keep them on Android (Play Billing) or drop them?
-9. **Local network permission.** Confirm the exact Android permission and behaviour for our target
+9. **Local network permission.** *Resolved: `ACCESS_LOCAL_NETWORK`, a runtime permission that
+   Android 17 enforces for apps that target API 37. It covers TCP to local addresses as well as
+   mDNS, so sessions need it too. When it is denied, the library shows "Local Network Access Is
+   Off" with Allow Access and Open Settings. A session that cannot reach its computer while it
+   is off says so, with Open Settings and Help.* Confirm the exact Android permission and behaviour for our target
    SDK for mDNS and LAN connections, and the right text for the "Local Network Access Is Off" state.
 10. **Adaptive quality in v1?** Without the `0x3f3` decoder, v1 is slow over Wi-Fi with weak signal
     and over the internet. Is that acceptable, or should Adaptive move into v1?
