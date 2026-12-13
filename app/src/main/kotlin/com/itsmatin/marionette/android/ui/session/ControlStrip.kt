@@ -63,12 +63,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -384,7 +389,7 @@ private fun MoreMenu(
                 DisplayItem(stringResource(zoomModeName(mode)), zoomMode == mode) { open = false; onZoom(mode) }
             }
             HorizontalDivider()
-            DisplayItem(stringResource(R.string.full_screen), fullScreen) { open = false; onFullScreen(!fullScreen) }
+            DisplayItem(stringResource(R.string.full_screen), fullScreen, toggle = true) { open = false; onFullScreen(!fullScreen) }
             HorizontalDivider()
             // The way to move the strip without dragging it, for TalkBack and switch access.
             MenuHeading(stringResource(R.string.controls_position))
@@ -488,9 +493,19 @@ private fun ZoomButton(mode: ZoomMode, onNext: () -> Unit) {
 }
 
 @Composable
-private fun DisplayItem(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun DisplayItem(label: String, selected: Boolean, toggle: Boolean = false, onClick: () -> Unit) {
     DropdownMenuItem(
         text = { Text(label) },
+        // The check mark is drawn only; TalkBack needs to hear which choice is on.
+        modifier = Modifier.semantics {
+            if (toggle) {
+                role = Role.Checkbox
+                toggleableState = ToggleableState(selected)
+            } else {
+                role = Role.RadioButton
+                this.selected = selected
+            }
+        },
         trailingIcon = { if (selected) Icon(Icons.Filled.Check, contentDescription = null) },
         onClick = onClick,
     )
