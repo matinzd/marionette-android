@@ -18,10 +18,8 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -29,27 +27,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.CropFree
-import androidx.compose.material.icons.filled.FitScreen
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.KeyboardCommandKey
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Mouse
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -90,7 +72,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -103,10 +84,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itsmatin.marionette.android.R
 import com.itsmatin.marionette.android.data.ControlsEdge
 import com.itsmatin.marionette.android.input.HardwareKeys
-import com.itsmatin.marionette.android.input.InputMode
-import com.itsmatin.marionette.android.input.Shortcut
-import com.itsmatin.marionette.android.input.Viewport
-import com.itsmatin.marionette.android.input.ZoomMode
 import com.itsmatin.marionette.android.ui.DeviceUnlock
 import com.itsmatin.marionette.android.ui.HelpSheet
 import com.itsmatin.marionette.android.ui.LocalNetwork
@@ -303,7 +280,7 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
             }
         }
 
-        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Column(Modifier.onSizeChanged { bannerHeight = with(density) { it.height.toDp() } }) {
                 StatusBanner(state, onDismiss = viewModel::dismissUnencryptedNotice, onDismissPasswordNotice = viewModel::dismissPasswordNotSaved)
             }
