@@ -474,6 +474,15 @@ Java_com_itsmatin_marionette_android_vnc_VncClient_nativeSendPointer(JNIEnv *env
     return SendPointerEvent(client_of(handle), x, y, buttons) ? JNI_TRUE : JNI_FALSE;
 }
 
+/* Asks for one pixel, not incrementally: the server must answer even when nothing changed, so
+   the answer shows the link is alive and how long a round trip takes. */
+JNIEXPORT jboolean JNICALL
+Java_com_itsmatin_marionette_android_vnc_VncClient_nativeRequestPixel(JNIEnv *env, jclass clazz, jlong handle) {
+    (void)env;
+    (void)clazz;
+    return SendFramebufferUpdateRequest(client_of(handle), 0, 0, 1, 1, FALSE) ? JNI_TRUE : JNI_FALSE;
+}
+
 /* Classic ClientCutText: `latin1` is already Latin-1 (Kotlin replaces what it cannot carry). */
 JNIEXPORT jboolean JNICALL
 Java_com_itsmatin_marionette_android_vnc_VncClient_nativeSendClipboard(JNIEnv *env, jclass clazz, jlong handle, jbyteArray latin1) {

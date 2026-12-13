@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardCommandKey
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.SignalWifiBad
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ZoomIn
@@ -54,6 +55,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +73,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -96,6 +99,7 @@ import com.itsmatin.marionette.android.input.ZoomMode
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -123,14 +127,16 @@ fun BoxScope.DockedControls(
         ControlsEdge.RIGHT -> AbsoluteAlignment.CenterRight
         ControlsEdge.BOTTOM, ControlsEdge.AUTO -> Alignment.BottomCenter
     }
+    val weak by viewModel.link.collectWeak()
     if (state.controlsCollapsed) {
-        ControlsHandle(edge, state.isNotSecure, onShow = { viewModel.setControlsCollapsed(false) }, Modifier.align(alignment).padding(8.dp))
+        ControlsHandle(edge, state.isNotSecure, weak, onShow = { viewModel.setControlsCollapsed(false) }, Modifier.align(alignment).padding(8.dp))
         return
     }
     // A floating toolbar stays whole on screen: what does not fit on a narrow phone goes into More.
     val length = with(LocalDensity.current) { (if (edge.isVertical) boxSize.height else boxSize.width).toDp() }
     // The open lock is never moved into More, so its room is kept from the start, before it shows.
-    val frame = STRIP_FRAME + if (state.isNotSecure) STRIP_ITEM else 0.dp
+    // The weak link mark takes its room only while it shows.
+    val frame = STRIP_FRAME + (if (state.isNotSecure) STRIP_ITEM else 0.dp) + (if (weak) STRIP_ITEM else 0.dp)
     val fits = if (boxSize == IntSize.Zero) OPTIONAL_ITEMS else ((length - frame) / STRIP_ITEM).toInt().coerceIn(0, OPTIONAL_ITEMS)
     var drag by remember(edge) { mutableStateOf(Offset.Zero) }
     // The grip is under the finger, so its centre says where the strip was dropped. The pill's
@@ -254,10 +260,18 @@ private fun StripItems(
     val toggleInputMode = { viewModel.setInputMode(if (trackpad) InputMode.TOUCH else InputMode.TRACKPAD) }
     var shortcutsOpen by remember { mutableStateOf(false) }
     var securityDetails by remember { mutableStateOf(false) }
+    var linkDetails by remember { mutableStateOf(false) }
+    val weak by viewModel.link.collectWeak()
     // Comes in as the "Not Secure" banner goes, and stays: the warning without covering the picture.
     AnimatedVisibility(state.isNotSecure && !state.notSecureBanner, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
         IconButton(onClick = { securityDetails = true }) {
             Icon(Icons.Filled.LockOpen, contentDescription = stringResource(R.string.not_secure), tint = MaterialTheme.colorScheme.error)
+        }
+    }
+    // On the strip as the lock is, not over the picture, and only while nothing comes.
+    AnimatedVisibility(weak, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+        IconButton(onClick = { linkDetails = true }) {
+            Icon(Icons.Filled.SignalWifiBad, contentDescription = stringResource(R.string.weak_connection), tint = MaterialTheme.colorScheme.error)
         }
     }
     if (fits > 0) {
@@ -309,6 +323,7 @@ private fun StripItems(
             if (fits < OPTIONAL_ITEMS) HorizontalDivider()
         },
         shortcuts = { if (fits <= 4) ShortcutMenu(shortcutsOpen, onDismiss = { shortcutsOpen = false }, onShortcut = viewModel::shortcut) },
+        link = viewModel.link,
         zoomMode = state.zoomMode,
         onZoom = viewModel::setZoomMode,
         displays = state.displays,
@@ -320,6 +335,27 @@ private fun StripItems(
         onDisconnect = onDisconnect,
     )
     if (securityDetails && state.isNotSecure) NotSecureDialog(onDismiss = { securityDetails = false })
+    if (linkDetails) WeakConnectionDialog(viewModel.link, onDismiss = { linkDetails = false })
+}
+
+/** Whether the link is weak, without recomposing for every new sample. */
+@Composable
+private fun StateFlow<LinkStats>.collectWeak(): State<Boolean> =
+    remember(this) { map { it.weak }.distinctUntilChanged() }.collectAsStateWithLifecycle(value.weak)
+
+/** How long nothing has come; it closes by itself once something does. */
+@Composable
+private fun WeakConnectionDialog(link: StateFlow<LinkStats>, onDismiss: () -> Unit) {
+    val seconds = link.collectAsStateWithLifecycle().value.silentSeconds
+    LaunchedEffect(seconds == null) { if (seconds == null) onDismiss() }
+    if (seconds == null) return
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.SignalWifiBad, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+        title = { Text(stringResource(R.string.weak_connection)) },
+        text = { Text(pluralStringResource(R.plurals.weak_connection_details, seconds, seconds)) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+    )
 }
 
 /** What "Not Secure" means, from the strip's open lock. The banner it replaces had no actions either. */
@@ -337,10 +373,11 @@ private fun NotSecureDialog(onDismiss: () -> Unit) {
 /**
  * The folded strip: a small button on the edge that fades after a few seconds, so little is left
  * over the picture. Not with TalkBack, which cannot find a button by sight. On a session without
- * encryption an error dot on it, which does not fade, keeps the warning in sight.
+ * encryption, or while the link is weak, an error dot on it, which does not fade, keeps the
+ * warning in sight.
  */
 @Composable
-private fun ControlsHandle(edge: ControlsEdge, notSecure: Boolean, onShow: () -> Unit, modifier: Modifier) {
+private fun ControlsHandle(edge: ControlsEdge, notSecure: Boolean, weak: Boolean, onShow: () -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     // TalkBack can be turned on while the handle shows (for example with the volume key shortcut).
     var touchExploration by remember { mutableStateOf(false) }
@@ -357,7 +394,11 @@ private fun ControlsHandle(edge: ControlsEdge, notSecure: Boolean, onShow: () ->
         faded = true
     }
     val alpha by animateFloatAsState(if (faded && !touchExploration) 0.35f else 1f, label = "handle")
-    val description = stringResource(if (notSecure) R.string.show_controls_not_secure else R.string.show_controls)
+    val description = listOfNotNull(
+        stringResource(R.string.show_controls),
+        if (notSecure) stringResource(R.string.not_secure) else null,
+        if (weak) stringResource(R.string.weak_connection) else null,
+    ).joinToString(". ")
     Box(modifier) {
         Surface(
             onClick = onShow,
@@ -373,7 +414,7 @@ private fun ControlsHandle(edge: ControlsEdge, notSecure: Boolean, onShow: () ->
             }
         }
         // On the round handle's rim at the upper trailing corner, where Material puts a badge.
-        if (notSecure) Badge(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(8.dp))
+        if (notSecure || weak) Badge(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(8.dp))
     }
 }
 
@@ -432,6 +473,7 @@ private fun MoreMenu(
     overflow: @Composable (close: () -> Unit) -> Unit,
     /** The shortcut menu, anchored here when its button did not fit. */
     shortcuts: @Composable () -> Unit,
+    link: StateFlow<LinkStats>,
     zoomMode: ZoomMode,
     onZoom: (ZoomMode) -> Unit,
     displays: DisplayLayout?,
@@ -461,6 +503,8 @@ private fun MoreMenu(
             for (edge in ControlsEdge.entries) {
                 DisplayItem(stringResource(edgeName(edge)), controlsEdge == edge) { open = false; onControlsEdge(edge) }
             }
+            HorizontalDivider()
+            LinkReadout(link)
             if (displays != null) {
                 HorizontalDivider()
                 DisplayItem(stringResource(R.string.all_displays), displays.currentScreen == null) { open = false; onDisplay(null) }
@@ -576,6 +620,29 @@ private fun DisplayItem(label: String, selected: Boolean, toggle: Boolean = fals
     )
 }
 
+
+/** What was measured about the link, live while More is open. */
+@Composable
+private fun LinkReadout(link: StateFlow<LinkStats>) {
+    val stats by link.collectAsStateWithLifecycle()
+    MenuHeading(stringResource(R.string.link_heading))
+    val updates = stats.updatesPerSecond
+    MenuNote(if (updates == null) stringResource(R.string.link_updates_measuring) else stringResource(R.string.link_updates, updates))
+    val roundTrip = stats.roundTripMillis
+    MenuNote(
+        when {
+            roundTrip != null -> stringResource(R.string.link_round_trip, roundTrip)
+            stats.measuresRoundTrip -> stringResource(R.string.link_round_trip_waiting)
+            else -> stringResource(R.string.link_round_trip_none)
+        },
+    )
+    if (stats.weak) MenuNote(stringResource(R.string.weak_connection), MaterialTheme.colorScheme.error)
+}
+
+@Composable
+private fun MenuNote(text: String, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface) {
+    Text(text, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium, color = color)
+}
 
 @Composable
 private fun MenuHeading(text: String) {

@@ -46,7 +46,17 @@
     <string name="reconnecting">Reconnecting… (try %1$d of %2$d)</string>
     <string name="not_secure">Not Secure</string>
     <string name="not_secure_details">This session is not encrypted. Others on the network could see what you type and see. Use it only on a network you trust.</string>
-    <string name="show_controls_not_secure">Show Controls. Not Secure</string>
+    <string name="weak_connection">Weak Connection</string>
+    <plurals name="weak_connection_details">
+        <item quantity="one">Nothing has come from the computer for %1$d second. What you see may be out of date.</item>
+        <item quantity="other">Nothing has come from the computer for %1$d seconds. What you see may be out of date.</item>
+    </plurals>
+    <string name="link_heading">Connection</string>
+    <string name="link_updates">Screen updates: %1$d a second</string>
+    <string name="link_updates_measuring">Screen updates: measuring</string>
+    <string name="link_round_trip">Round trip: %1$d ms</string>
+    <string name="link_round_trip_waiting">Round trip: measured when the screen is still</string>
+    <string name="link_round_trip_none">Round trip: not measured on this connection</string>
     <string name="ok">OK</string>
     <string name="retry">Try Again</string>
     <string name="reconnect">Reconnect</string>

@@ -24,6 +24,22 @@ interface RemoteConnection : LadderSession {
     /** The server paints its own pointer into the picture, so the app draws none over it. */
     val drawsPointer: Boolean get() = false
 
+    /** Screen updates so far in this session, for the updates a second shown in More. */
+    val screenUpdates: Long get() = frame.value?.version ?: 0
+
+    /**
+     * When the server last sent anything, on the `System.nanoTime()` clock; `null` when nothing
+     * is watched (the demo). A long silence means a weak link: each protocol makes sure a healthy
+     * server is never silent that long, even on a still screen.
+     */
+    val heardAt: Long? get() = null
+
+    /** The last measured round trip, in milliseconds; `null` until one is measured. */
+    val roundTripMillis: Int? get() = null
+
+    /** The protocol gives a way to measure a round trip. */
+    val measuresRoundTrip: Boolean get() = false
+
     /** The server's screens; `null` when it does not say. */
     val displays: StateFlow<DisplayLayout?>
 

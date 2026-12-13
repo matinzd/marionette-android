@@ -104,6 +104,10 @@ class VncRemote(host: String, port: Int, password: ByteArray?) : RemoteConnectio
     override val cursor: StateFlow<CursorShape?> = connection.cursor
     override val displays: StateFlow<DisplayLayout?> = MutableStateFlow(null)
     override val supportsClipboard = true
+    override val screenUpdates: Long get() = connection.screenUpdates
+    override val heardAt: Long? get() = connection.heardAt
+    override val roundTripMillis: Int? get() = connection.roundTripMillis
+    override val measuresRoundTrip = true
     override val isEncrypted = false
     override val isServerAuthenticated = false
 

@@ -245,6 +245,10 @@ class AppleConnection(
     /** Apple's pasteboard archives are not read yet; pasting types the text instead. */
     override val supportsClipboard: Boolean = false
 
+    /** A Mac sends a status about every 2.1 s, so a still screen is never silent for long. */
+    @Volatile override var heardAt: Long? = null
+        private set
+
     @Volatile private var closed = false
     @Volatile private var endedByUser = false
 
@@ -311,7 +315,11 @@ class AppleConnection(
         val reason = try {
             // On this thread, before the first read: it sets the pixel format the parser reads with.
             engine.start()
-            while (!closed) engine.next()
+            heardAt = System.nanoTime()
+            while (!closed) {
+                engine.next()
+                heardAt = System.nanoTime()
+            }
             DisconnectReason.UserInitiated
         } catch (error: IOException) {
             val failure = failure

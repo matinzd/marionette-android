@@ -35,6 +35,11 @@ class RecordingRemote(
     private val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val frameFlow = MutableStateFlow(if (sendFrame) Frame(bitmap, 1) else null)
 
+    /** A new frame with [version]. */
+    fun sendFrame(version: Long) {
+        frameFlow.value = Frame(bitmap, version)
+    }
+
     /** Sends the first frame, for a remote made with `sendFrame = false`. */
     fun sendFrame() {
         frameFlow.value = Frame(bitmap, 1)
@@ -50,6 +55,8 @@ class RecordingRemote(
     override val pointerHidden: StateFlow<Boolean> = hiddenFlow
     override val displays: StateFlow<DisplayLayout?> = MutableStateFlow(null)
     override val supportsClipboard = false
+    override var heardAt: Long? = null
+    override var roundTripMillis: Int? = null
 
     override fun onEnded(handler: (DisconnectReason) -> Unit) = Unit
 

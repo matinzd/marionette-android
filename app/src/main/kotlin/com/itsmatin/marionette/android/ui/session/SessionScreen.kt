@@ -86,6 +86,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itsmatin.marionette.android.R
 import com.itsmatin.marionette.android.data.ControlsEdge
@@ -115,6 +117,17 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     BackHandler(onBack = close)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onBackground() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onForeground() }
+    // The link is measured only while the session shows: a silence in the background is not the link's.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.startLinkSampling()
+            while (true) {
+                delay(LINK_SAMPLE_MS)
+                viewModel.sampleLink()
+            }
+        }
+    }
 
     val context = LocalContext.current
     var helpTopic by rememberSaveable { mutableStateOf<HelpTopic?>(null) }
@@ -623,3 +636,5 @@ private fun endMessage(reason: DisconnectReason): String = when (reason) {
 @Composable
 private fun withDetail(message: String, detail: String?): String =
     if (detail.isNullOrBlank()) message else stringResource(R.string.failure_detail, message, detail)
+
+private const val LINK_SAMPLE_MS = 1_000L

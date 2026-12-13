@@ -180,6 +180,12 @@ class SessionViewModel(
     /** The pointer's shape to draw over the picture, when the server sends one. */
     val cursor: StateFlow<CursorShape?> = _cursor.asStateFlow()
 
+    private val _link = MutableStateFlow(LinkStats())
+
+    /** What is measured about the link, sampled while the session shows (see [sampleLink]). */
+    val link: StateFlow<LinkStats> = _link.asStateFlow()
+    private val linkMeter = LinkMeter()
+
     private val policy = ReconnectionPolicy()
     private val mapper = PointerMapper(Viewport(0f, 0f, 0, 0))
     private var clipboard = ClipboardBridge(enabled = false)
@@ -477,6 +483,7 @@ class SessionViewModel(
 
     private fun attach(session: RemoteConnection) {
         connection = session
+        linkMeter.start(System.nanoTime())
         if (clipboard.sendsAutomatically(session.isEncrypted && session.supportsClipboard)) {
             clipboardManager.addPrimaryClipChangedListener(localClipboardListener)
         }
@@ -515,7 +522,21 @@ class SessionViewModel(
         if (outgoing != null) target.send(RemoteInput.Clipboard(outgoing))
     }
 
+    /** Sampling of the link starts again; until now, it was stopped. */
+    fun startLinkSampling(now: Long = System.nanoTime()) = linkMeter.start(now)
+
+    /** Called about once a second while the session shows. */
+    fun sampleLink(now: Long = System.nanoTime()) {
+        val session = connection
+        _link.value = if (session == null || _uiState.value.status != SessionStatus.Connected) {
+            LinkStats()
+        } else {
+            linkMeter.sample(now, session.screenUpdates, session.heardAt, session.roundTripMillis, session.measuresRoundTrip)
+        }
+    }
+
     private fun closeConnection() {
+        _link.value = LinkStats()
         clipboardManager.removePrimaryClipChangedListener(localClipboardListener)
         sessionJobs.forEach { it.cancel() }
         sessionJobs = emptyList()

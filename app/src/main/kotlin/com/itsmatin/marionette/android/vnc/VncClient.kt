@@ -56,6 +56,9 @@ internal class VncClient(private val callbacks: Callbacks) {
 
     fun sendClipboard(latin1: ByteArray): Boolean = nativeSendClipboard(handle, latin1)
 
+    /** A non-incremental update request for one pixel, which the server must answer. */
+    fun requestPixel(): Boolean = nativeRequestPixel(handle)
+
     val desktopName: String get() = ClipboardText.decode(nativeDesktopName(handle))
 
     /** Closes the socket and frees the native client. Safe to call twice. */
@@ -114,6 +117,7 @@ internal class VncClient(private val callbacks: Callbacks) {
         @JvmStatic private external fun nativeSendKey(handle: Long, keysym: Int, down: Boolean): Boolean
         @JvmStatic private external fun nativeSendPointer(handle: Long, x: Int, y: Int, buttons: Int): Boolean
         @JvmStatic private external fun nativeSendClipboard(handle: Long, latin1: ByteArray): Boolean
+        @JvmStatic private external fun nativeRequestPixel(handle: Long): Boolean
         @JvmStatic private external fun nativeDestroy(handle: Long)
     }
 }

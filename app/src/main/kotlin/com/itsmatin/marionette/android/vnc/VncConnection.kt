@@ -72,6 +72,19 @@ class VncConnection(
     /** The pointer's shape, once the server sent one. */
     val cursor: StateFlow<CursorShape?> = _cursor.asStateFlow()
 
+    /** Set when the session loop starts. */
+    @Volatile private var probe: IdleProbe? = null
+
+    /** When the server last sent a message, on the `System.nanoTime()` clock; `null` before the session. */
+    val heardAt: Long? get() = probe?.heardAt
+
+    /** Updates of the screen so far, without the answers to probes: those change nothing. */
+    @Volatile var screenUpdates = 0L
+        private set
+
+    /** The last round trip measured on a still screen (see [IdleProbe]). */
+    val roundTripMillis: Int? get() = probe?.roundTripMillis
+
     @Volatile private var closed = false
     @Volatile private var socket: Socket? = null
     private var thread: Thread? = null
@@ -153,20 +166,22 @@ class VncConnection(
     }
 
     private fun loop(client: VncClient): DisconnectReason {
+        val probe = IdleProbe(System.nanoTime()).also { probe = it }
         while (!closed) {
             while (true) {
                 val input = inputs.poll() ?: break
-                if (!send(client, input)) return if (closed) DisconnectReason.UserInitiated else DisconnectReason.forEnd(VncClient.endState())
+                if (!send(client, input)) return ended()
             }
+            if (probe.due(System.nanoTime()) && !client.requestPixel()) return ended()
             when (client.waitForData(WAIT_MS)) {
-                -1 -> return if (closed) DisconnectReason.UserInitiated else DisconnectReason.forEnd(VncClient.endState())
-                1 -> if (!client.process()) {
-                    return if (closed) DisconnectReason.UserInitiated else DisconnectReason.forEnd(VncClient.endState())
-                }
+                -1 -> return ended()
+                1 -> if (client.process()) probe.heard(System.nanoTime()) else return ended()
             }
         }
         return DisconnectReason.UserInitiated
     }
+
+    private fun ended() = if (closed) DisconnectReason.UserInitiated else DisconnectReason.forEnd(VncClient.endState())
 
     private fun send(client: VncClient, input: RemoteInput): Boolean = when (input) {
         is RemoteInput.Key -> client.sendKey(input.keysym, input.down)
@@ -191,6 +206,7 @@ class VncConnection(
 
         override fun frame() {
             val current = working ?: return
+            if (probe?.pending != true) screenUpdates++
             _frame.value = Frame.copyOf(current, ++frameVersion)
         }
 
