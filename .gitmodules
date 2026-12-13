@@ -1,0 +1,4 @@
+[submodule "app/src/main/cpp/third_party/libvncserver"]
+	path = app/src/main/cpp/third_party/libvncserver
+	url = https://github.com/LibVNC/libvncserver.git
+	shallow = true

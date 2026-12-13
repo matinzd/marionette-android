@@ -7,12 +7,25 @@ plugins {
 android {
   namespace = "com.itsmatin.marionette.android"
   compileSdk = 37
+  // Pinned so native builds are the same on every machine (both are installed by the SDK manager).
+  ndkVersion = "28.2.13676358"
   defaultConfig {
     applicationId = "com.itsmatin.marionette.android"
     minSdk = 33
     targetSdk = 37
     versionCode = 1
     versionName = "1.0"
+
+    ndk {
+      abiFilters += listOf("arm64-v8a", "x86_64")
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path = file("src/main/cpp/CMakeLists.txt")
+      version = "3.22.1"
+    }
   }
 
   buildTypes {
