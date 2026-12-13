@@ -83,6 +83,7 @@ fun Modifier.remoteGestures(viewModel: SessionViewModel, onLongPress: () -> Unit
                 viewModel,
                 viewConfiguration.touchSlop,
                 viewConfiguration.minimumFlingVelocity,
+                viewConfiguration.maximumFlingVelocity,
                 onLongPress,
             )
             gesture.down(Touch(first.id.value, first.position, true), first.uptimeMillis)

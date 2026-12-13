@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.unit.Velocity
 import com.itsmatin.marionette.android.input.PointerMapper
 import com.itsmatin.marionette.android.input.TwoFingerIntent
 import com.itsmatin.marionette.android.input.ViewPoint
@@ -25,6 +26,7 @@ class TouchGestures(
     private val viewModel: SessionViewModel,
     private val slop: Float,
     private val minFling: Float,
+    private val maxFling: Float,
     private val onLongPress: () -> Unit,
 ) {
     private var phase = GesturePhase.PENDING
@@ -70,7 +72,7 @@ class TouchGestures(
                 GesturePhase.MOVING, GesturePhase.LONG_PRESSED -> {
                     viewModel.gesture { release() }
                     // A pan of a zoomed picture carries on and slows down, stopping at its edges.
-                    val speed = velocity.calculateVelocity()
+                    val speed = velocity.calculateVelocity(Velocity(maxFling, maxFling))
                     if (phase == GesturePhase.MOVING && hypot(speed.x, speed.y) > minFling && viewModel.canPan()) {
                         fling = Offset(speed.x, speed.y)
                     }
@@ -160,7 +162,8 @@ suspend fun fling(viewModel: SessionViewModel, speed: Offset) {
     AnimationState(Offset.VectorConverter, Offset.Zero, speed).animateDecay(exponentialDecay()) {
         val step = value - previous
         previous = value
-        if (!viewModel.pan(step.view())) cancelAnimation()
+        // The first frame has not moved yet: only a step that moves nothing is the edge.
+        if (step != Offset.Zero && !viewModel.pan(step.view())) cancelAnimation()
     }
 }
 

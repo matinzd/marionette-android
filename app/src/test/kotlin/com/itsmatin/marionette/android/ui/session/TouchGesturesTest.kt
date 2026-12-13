@@ -1,0 +1,81 @@
+package com.itsmatin.marionette.android.ui.session
+
+import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.ui.geometry.Offset
+import com.itsmatin.marionette.android.data.inMemoryDatabase
+import com.itsmatin.marionette.android.data.testRepository
+import com.itsmatin.marionette.android.input.ViewPoint
+import com.itsmatin.marionette.android.ui.MainDispatcherRule
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import kotlin.math.hypot
+
+/** Frames every 16 ms of the test's virtual time. */
+private class TestFrameClock : MonotonicFrameClock {
+    private var now = 0L
+
+    override suspend fun <R> withFrameNanos(onFrame: (frameTimeNanos: Long) -> R): R {
+        delay(16)
+        now += 16_000_000L
+        return onFrame(now)
+    }
+}
+
+/** The gestures, from pointer events to what the remote computer gets. */
+@RunWith(RobolectricTestRunner::class)
+class TouchGesturesTest {
+    @get:Rule
+    val mainDispatcher = MainDispatcherRule()
+
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val db = inMemoryDatabase()
+    private val repository = testRepository(db)
+
+    @After
+    fun closeDb() = db.close()
+
+    private val slop = 20f
+
+    private fun gestures(viewModel: SessionViewModel, onLongPress: () -> Unit = {}) =
+        TouchGestures(viewModel, slop, minFling = 50f, maxFling = 8000f, onLongPress = onLongPress)
+
+    /** Finding #1: the first frame of a fling has not moved yet, and must not count as the edge. */
+    @Test
+    fun aFlingMovesAZoomedPicture() = runTest {
+        val viewModel = connectedSession(repository, folder.root, RecordingRemote())
+        viewModel.zoom(2f, ViewPoint(640f, 400f), ViewPoint(0f, 0f))
+        val before = viewModel.display.value.viewport!!.offset.x
+        withContext(TestFrameClock()) { fling(viewModel, Offset(-2000f, 0f)) }
+        assertTrue("moved left from $before", viewModel.display.value.viewport!!.offset.x < before - 100f)
+        viewModel.disconnect()
+    }
+
+    /** Finding #1: a flick is no faster than the system's maximum fling speed. */
+    @Test
+    fun aFlingIsNoFasterThanTheMaximum() = runTest {
+        val viewModel = connectedSession(repository, folder.root, RecordingRemote())
+        viewModel.zoom(2f, ViewPoint(640f, 400f), ViewPoint(0f, 0f))
+        val gesture = gestures(viewModel)
+        gesture.down(Touch(0, Offset(600f, 400f), true), 0)
+        // 600 px in 8 ms: 75,000 px/s.
+        gesture.event(listOf(Touch(0, Offset(500f, 400f), true)), 4)
+        gesture.event(listOf(Touch(0, Offset(0f, 400f), true)), 8)
+        gesture.event(listOf(Touch(0, Offset(0f, 400f), false)), 8)
+        assertNotNull(gesture.fling)
+        val speed = gesture.fling!!
+        assertTrue("speed ${speed.x}", hypot(speed.x, speed.y) <= 8000f * 1.01f)
+        viewModel.disconnect()
+    }
+}
