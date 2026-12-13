@@ -140,13 +140,16 @@ data class Viewport(
     fun covered(bottom: Float, keep: RemotePoint, margin: Float): Viewport =
         copy(coveredBottom = bottom.coerceIn(0f, viewHeight)).clamped().let { if (bottom > 0f) it.showing(keep, margin) else it }
 
-    /** Pans as little as needed so that [point] is at least [margin] inside the uncovered view. */
+    /** Pans as little as needed so that [point] is at least [margin] inside the uncovered view, or in its middle. */
     fun showing(point: RemotePoint, margin: Float): Viewport {
         val view = toView(point)
+        // No more than half the room: with less than two margins left, the point goes in the middle.
+        val mx = min(margin, viewWidth / 2)
+        val my = min(margin, visibleHeight / 2)
         var dx = 0f
         var dy = 0f
-        if (view.x < margin) dx = margin - view.x else if (view.x > viewWidth - margin) dx = viewWidth - margin - view.x
-        if (view.y < margin) dy = margin - view.y else if (view.y > visibleHeight - margin) dy = visibleHeight - margin - view.y
+        if (view.x < mx) dx = mx - view.x else if (view.x > viewWidth - mx) dx = viewWidth - mx - view.x
+        if (view.y < my) dy = my - view.y else if (view.y > visibleHeight - my) dy = visibleHeight - my - view.y
         return if (dx == 0f && dy == 0f) this else pannedBy(ViewPoint(dx, dy))
     }
 

@@ -135,4 +135,17 @@ class ViewportTest {
         assertEquals(400f - covered.contentHeight, covered.pannedBy(ViewPoint(0f, -1e6f)).offset.y, 0.01f)
         assertTrue(covered.isPannable)
     }
+
+    /** Finding #9: less room above the keyboard than two margins: the pointer settles, it does not bounce. */
+    @Test
+    fun aPointerInATinyUncoveredStripStaysPut() {
+        // A zoomed picture with only 60 px left above the keyboard.
+        val zoomed = Viewport(1000f, 800f, 1000, 800).zoomedTo(2f).covered(740f, RemotePoint(500, 400), 48f)
+        val once = zoomed.showing(RemotePoint(500, 400), 48f)
+        val twice = once.showing(RemotePoint(500, 400), 48f)
+        assertEquals(once.offset, twice.offset)
+        // In the middle of what is left.
+        assertEquals(30f, once.toView(RemotePoint(500, 400)).y, 1f)
+    }
 }
+
