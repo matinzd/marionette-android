@@ -53,7 +53,9 @@ class RecordingRemote(
     override val cursor: StateFlow<CursorShape?> = cursorFlow
     val hiddenFlow = MutableStateFlow(false)
     override val pointerHidden: StateFlow<Boolean> = hiddenFlow
-    override val displays: StateFlow<DisplayLayout?> = MutableStateFlow(null)
+    val displaysFlow = MutableStateFlow<DisplayLayout?>(null)
+    override val displays: StateFlow<DisplayLayout?> = displaysFlow
+    val selected = mutableListOf<Long?>()
     override val supportsClipboard = false
     override var heardAt: Long? = null
     override var roundTripMillis: Int? = null
@@ -66,7 +68,9 @@ class RecordingRemote(
         sent += input
     }
 
-    override fun selectDisplay(id: Long?) = Unit
+    override fun selectDisplay(id: Long?) {
+        selected += id
+    }
 
     override fun close() = Unit
 }

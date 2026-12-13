@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardCommandKey
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SignalWifiBad
 import androidx.compose.material.icons.filled.Mouse
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -87,6 +89,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -134,10 +137,7 @@ fun BoxScope.DockedControls(
     }
     // A floating toolbar stays whole on screen: what does not fit on a narrow phone goes into More.
     val length = with(LocalDensity.current) { (if (edge.isVertical) boxSize.height else boxSize.width).toDp() }
-    // The open lock is never moved into More, so its room is kept from the start, before it shows.
-    // The weak link mark takes its room only while it shows.
-    val frame = STRIP_FRAME + (if (state.isNotSecure) STRIP_ITEM else 0.dp) + (if (weak) STRIP_ITEM else 0.dp)
-    val fits = if (boxSize == IntSize.Zero) OPTIONAL_ITEMS else ((length - frame) / STRIP_ITEM).toInt().coerceIn(0, OPTIONAL_ITEMS)
+    val fits = if (boxSize == IntSize.Zero) OPTIONAL_ITEMS else stripFits(length, state.isNotSecure, weak, state.displays != null)
     var drag by remember(edge) { mutableStateOf(Offset.Zero) }
     // The grip is under the finger, so its centre says where the strip was dropped. The pill's
     // centre does not: a side strip in landscape is nearly as tall as the screen.
@@ -246,6 +246,15 @@ private val STRIP_ITEM = 48.dp
 /** The grip, More and Hide, the toolbar's padding and its margin: what the strip needs besides the optional buttons. */
 private val STRIP_FRAME = STRIP_ITEM * 3 + 16.dp + 16.dp
 
+/**
+ * How many optional buttons fit on a strip [length] long. The open lock and the display button
+ * never go into More, so their room is kept; the weak link mark takes its room while it shows.
+ */
+fun stripFits(length: Dp, notSecure: Boolean, weak: Boolean, displays: Boolean): Int {
+    val fixed = listOf(notSecure, weak, displays).count { it }
+    return ((length - STRIP_FRAME - STRIP_ITEM * fixed) / STRIP_ITEM).toInt().coerceIn(0, OPTIONAL_ITEMS)
+}
+
 /** The strip's buttons; the first [fits] optional ones show, the rest are in More. */
 @Composable
 private fun StripItems(
@@ -274,6 +283,7 @@ private fun StripItems(
             Icon(Icons.Filled.SignalWifiBad, contentDescription = stringResource(R.string.weak_connection), tint = MaterialTheme.colorScheme.error)
         }
     }
+    state.displays?.let { DisplayButton(it, onDisplay = viewModel::selectDisplay) }
     if (fits > 0) {
         IconToggleButton(checked = keyboardShown, onCheckedChange = { onKeyboard() }) {
             Icon(Icons.Filled.Keyboard, contentDescription = stringResource(R.string.keyboard))
@@ -326,8 +336,6 @@ private fun StripItems(
         link = viewModel.link,
         zoomMode = state.zoomMode,
         onZoom = viewModel::setZoomMode,
-        displays = state.displays,
-        onDisplay = viewModel::selectDisplay,
         fullScreen = state.fullScreen,
         onFullScreen = viewModel::setFullScreen,
         controlsEdge = state.controlsEdge,
@@ -476,8 +484,6 @@ private fun MoreMenu(
     link: StateFlow<LinkStats>,
     zoomMode: ZoomMode,
     onZoom: (ZoomMode) -> Unit,
-    displays: DisplayLayout?,
-    onDisplay: (Long?) -> Unit,
     fullScreen: Boolean,
     onFullScreen: (Boolean) -> Unit,
     controlsEdge: ControlsEdge,
@@ -505,17 +511,7 @@ private fun MoreMenu(
             }
             HorizontalDivider()
             LinkReadout(link)
-            if (displays != null) {
-                HorizontalDivider()
-                DisplayItem(stringResource(R.string.all_displays), displays.currentScreen == null) { open = false; onDisplay(null) }
-                displays.screens.forEachIndexed { index, screen ->
-                    DisplayItem(stringResource(R.string.display_number, index + 1), displays.currentScreen == screen.id) {
-                        open = false
-                        onDisplay(screen.id)
-                    }
-                }
-                HorizontalDivider()
-            }
+            HorizontalDivider()
             DropdownMenuItem(text = { Text(stringResource(R.string.disconnect)) }, onClick = { open = false; onDisconnect() })
         }
     }
@@ -598,6 +594,27 @@ private fun ZoomButton(mode: ZoomMode, onNext: () -> Unit) {
             },
             contentDescription = stringResource(R.string.zoom),
         )
+    }
+}
+
+/** On the strip when the Mac has more than one display: which one shows, and a menu to change it. */
+@Composable
+private fun DisplayButton(displays: DisplayLayout, onDisplay: (Long?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val index = displays.screens.indexOfFirst { it.id == displays.currentScreen }
+    val current = if (index < 0) stringResource(R.string.all_displays) else stringResource(R.string.display_number, index + 1)
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.semantics { stateDescription = current }) {
+            BadgedBox(badge = { if (index >= 0) Badge { Text("${index + 1}") } }) {
+                Icon(Icons.Filled.Monitor, contentDescription = stringResource(R.string.displays))
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DisplayItem(stringResource(R.string.all_displays), index < 0) { open = false; onDisplay(null) }
+            displays.screens.forEachIndexed { i, screen ->
+                DisplayItem(stringResource(R.string.display_number, i + 1), i == index) { open = false; onDisplay(screen.id) }
+            }
+        }
     }
 }
 

@@ -120,6 +120,7 @@
     <string name="hint_controls">Controls</string>
     <string name="hint_controls_body">Drag the dots to move them to another edge. The arrow hides them.</string>
     <string name="got_it">Got It</string>
+    <string name="displays">Displays</string>
     <string name="all_displays">All Displays</string>
     <string name="display_number">Display %1$d</string>
     <string name="remember_password">Remember Password</string>
