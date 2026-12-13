@@ -9,6 +9,8 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.itsmatin.marionette.android.discovery.Discovery
+import com.itsmatin.marionette.android.discovery.NsdServiceBrowser
 import com.itsmatin.marionette.android.ui.LocalNetwork
 import com.itsmatin.marionette.android.ui.editor.EditorScreen
 import com.itsmatin.marionette.android.ui.editor.EditorViewModel
@@ -39,7 +41,7 @@ fun MainNavigation() {
         entryProvider = entryProvider {
             entry<LibraryKey> {
                 LibraryScreen(
-                    viewModel = viewModel { LibraryViewModel(computers, secrets::forget) },
+                    viewModel = viewModel { LibraryViewModel(computers, secrets::forget, Discovery(NsdServiceBrowser(context))) },
                     onAdd = { backStack.add(EditorKey()) },
                     onEdit = { id -> backStack.add(EditorKey(id)) },
                     onConnect = { id -> backStack.add(SessionKey(id)) },

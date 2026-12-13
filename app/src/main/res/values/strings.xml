@@ -212,6 +212,10 @@
     <string name="help_local_network_1">Marionette needs local network access to find computers near you and to connect to them.</string>
     <string name="help_local_network_2">Open Settings, then Apps, then Marionette, then Permissions.</string>
     <string name="help_local_network_3">Choose Nearby devices and select Allow.</string>
+    <string name="local_network_allow">Allow Access</string>
+    <string name="on_this_network">On This Network</string>
+    <string name="add">Add</string>
+    <string name="subtitle_online">%1$s · On this network</string>
     <string name="open_settings">Open Settings</string>
     <string name="local_network_off_title">Local Network Access Is Off</string>
     <string name="local_network_off">Marionette needs it to find computers near you and to connect to them.</string>

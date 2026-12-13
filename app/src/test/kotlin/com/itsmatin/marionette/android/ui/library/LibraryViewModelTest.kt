@@ -1,6 +1,8 @@
 package com.itsmatin.marionette.android.ui.library
 
+import com.itsmatin.marionette.android.data.Computer
 import com.itsmatin.marionette.android.data.ComputerConfig
+import com.itsmatin.marionette.android.discovery.DiscoveredComputer
 import com.itsmatin.marionette.android.data.inMemoryDatabase
 import com.itsmatin.marionette.android.data.testRepository
 import com.itsmatin.marionette.android.ui.MainDispatcherRule
@@ -45,5 +47,33 @@ class LibraryViewModelTest {
         viewModel.delete("id-1")
         val afterDelete = viewModel.uiState.first { it.computers.size == 1 }
         assertEquals(listOf("Studio Copy"), afterDelete.computers.map { it.displayName })
+    }
+
+    @Test
+    fun foundMachinesThatAreSavedShowAsOnlineAndTheRestAsDiscovered() {
+        val saved = listOf(
+            Computer("a", "Studio", 0, config = ComputerConfig(host = "192.168.1.20")),
+            Computer("b", "Laptop", 1, config = ComputerConfig(host = "laptop.example.com")),
+        )
+        val found = listOf(
+            DiscoveredComputer("Studio", "192.168.1.20", 5900),
+            DiscoveredComputer("Kitchen iMac", "192.168.1.31", 5900),
+        )
+        val state = LibraryViewModel.state(saved, found, DiscoveryStatus.SEARCHING)
+        assertEquals(setOf("a"), state.onlineIds)
+        assertEquals(listOf("Kitchen iMac"), state.discovered.map { it.name })
+    }
+
+    @Test
+    fun addingAFoundMachineSavesItWithItsNameAndPort() = runTest {
+        val viewModel = LibraryViewModel(repository)
+        var added: String? = null
+        viewModel.add(DiscoveredComputer("Kitchen iMac", "192.168.1.31", 5900)) { added = it }
+        viewModel.add(DiscoveredComputer("Pi", "192.168.1.40", 5901))
+        val computers = viewModel.uiState.first { it.computers.size == 2 }.computers
+        assertEquals("id-1", added)
+        assertEquals(listOf("Kitchen iMac", "Pi"), computers.map { it.name })
+        assertEquals(listOf(null, 5901), computers.map { it.config.port })
+        assertEquals("192.168.1.31", computers[0].config.host)
     }
 }

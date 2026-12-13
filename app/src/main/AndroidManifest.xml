@@ -6,6 +6,8 @@
     <!-- Android 17 blocks the local network for apps that target it, TCP included, until the
          person allows this (docs/SPEC.md, open question 9). Older versions grant it with INTERNET. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Lets mDNS answers through the Wi-Fi chip while the library looks for computers. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <application
         android:name=".MarionetteApp"
