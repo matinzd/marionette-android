@@ -85,7 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -223,7 +223,7 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     // The docked strip has its own room, so it covers none of the remote screen. The room stays
     // while the strip moves over the keyboard, so the keyboard does not change the picture's scale.
     // Tablets and open foldables get labelled buttons; a fold that splits the window keeps the strip off it.
-    val adaptive = currentWindowAdaptiveInfo()
+    val adaptive = currentWindowAdaptiveInfoV2()
     val labelled = stripLabels(adaptive.windowSizeClass)
     val hinges = adaptive.windowPosture.hingeList.filter { it.isSeparating || it.isOccluding }.map { it.bounds }
     val reserve = if (showsRemote && !state.controlsCollapsed) stripReserve(labelled, controlsEdge.isVertical) else 0.dp
