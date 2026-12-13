@@ -3,11 +3,11 @@
 
 # JNI: vnc_jni.c binds the native methods by their Java_..._VncClient_* names, and looks up the
 # callbacks with GetMethodID. A failed lookup does not throw; the connection just fails, so keep them.
+# Every callback the native code calls is a private method whose name starts with "on" (onResize,
+# onFrame, onClipboard, onCursor), so a new one is kept without a change here.
 -keep class com.itsmatin.marionette.android.vnc.VncClient {
     native <methods>;
-    private android.graphics.Bitmap onResize(int, int);
-    private void onFrame();
-    private void onClipboard(byte[]);
+    private *** on*(...);
 }
 -keep class com.itsmatin.marionette.android.vnc.VncClient$Companion {
     native <methods>;
