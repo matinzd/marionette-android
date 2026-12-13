@@ -41,10 +41,6 @@ class DemoConnection : RemoteConnection {
     override val isEncrypted = true
     override val isServerAuthenticated = true
 
-    init {
-        draw()
-    }
-
     override fun onEnded(handler: (DisconnectReason) -> Unit) = Unit
 
     override fun onClipboard(handler: (String) -> Unit) = Unit
@@ -64,6 +60,11 @@ class DemoConnection : RemoteConnection {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 26f; color = 0xFF1C1C1E.toInt() }
     private val label = Paint(text).apply { color = 0xFF6E6E73.toInt() }
     private val title = Paint(text).apply { textSize = 34f; typeface = Typeface.DEFAULT_BOLD }
+
+    // After the paints above: properties are set in the order they are written.
+    init {
+        draw()
+    }
 
     private fun draw() {
         val canvas = Canvas(bitmap)
