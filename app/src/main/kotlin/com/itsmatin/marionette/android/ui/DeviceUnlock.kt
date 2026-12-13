@@ -19,20 +19,33 @@ object DeviceUnlock {
     fun isAvailable(context: Context): Boolean =
         context.getSystemService(BiometricManager::class.java).canAuthenticate(AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
 
-    /** Shows the prompt; [onResult] is called on the main thread with whether it succeeded. */
-    fun request(context: Context, title: String, onResult: (Boolean) -> Unit) {
+    /**
+     * Shows the prompt; [onResult] is called on the main thread with whether it succeeded.
+     * Returns a function that takes the prompt away; [onResult] is not called after it.
+     */
+    fun request(context: Context, title: String, onResult: (Boolean) -> Unit): () -> Unit {
+        val signal = CancellationSignal()
+        var cancelled = false
         val prompt = BiometricPrompt.Builder(context)
             .setTitle(title)
             .setAllowedAuthenticators(AUTHENTICATORS)
             .build()
         prompt.authenticate(
-            CancellationSignal(),
+            signal,
             context.mainExecutor,
             object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onResult(true)
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    if (!cancelled) onResult(true)
+                }
 
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = onResult(false)
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    if (!cancelled) onResult(false)
+                }
             },
         )
+        return {
+            cancelled = true
+            signal.cancel()
+        }
     }
 }

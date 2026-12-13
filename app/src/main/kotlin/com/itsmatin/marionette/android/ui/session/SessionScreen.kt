@@ -107,8 +107,10 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     val isDemo = state.computer?.isDemo
     LaunchedEffect(isDemo) { if (isDemo == false && !localNetwork.isGranted) localNetwork.request() }
     val unlockTitle = stringResource(R.string.unlock_title)
-    LaunchedEffect(state.needsUnlock) {
-        if (state.needsUnlock) DeviceUnlock.request(context, unlockTitle, viewModel::unlocked)
+    // Taken away when the screen goes (Back, rotation): a rotated screen asks again, a closed one not at all.
+    DisposableEffect(state.needsUnlock) {
+        val cancel = if (state.needsUnlock) DeviceUnlock.request(context, unlockTitle, viewModel::unlocked) else null
+        onDispose { cancel?.invoke() }
     }
 
     // The remote screen is drawn on black in both themes, so the system bar icons stay light here.
