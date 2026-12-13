@@ -101,15 +101,19 @@ class RecordOpener(keys: RecordKeys) {
     }
 
     fun open(record: ByteArray): ByteArray {
+        if (record.size % Aes128.BLOCK != 0 || record.size < RecordFormat.MINIMUM_CIPHERTEXT) {
+            throw RecordException("misframed record of ${record.size} bytes")
+        }
         val clear = cipher.update(record)
         val current = sequence++
         val covered = clear.size - RecordFormat.TRAILER
-        val bodyLength = ((clear[0].toInt() and 0xff) shl 8) or (clear[1].toInt() and 0xff)
-        if (bodyLength > covered - RecordFormat.BODY_LENGTH_FIELD) throw RecordException("record $current fails its integrity check")
+        // The trailer first, so a bad length and a bad trailer fail the same way.
         val expected = RecordFormat.trailer(current, clear, covered)
         if (!constantTimeEquals(expected, clear.copyOfRange(covered, clear.size))) {
             throw RecordException("record $current fails its integrity check")
         }
+        val bodyLength = ((clear[0].toInt() and 0xff) shl 8) or (clear[1].toInt() and 0xff)
+        if (bodyLength > covered - RecordFormat.BODY_LENGTH_FIELD) throw RecordException("record $current fails its integrity check")
         return clear.copyOfRange(2, 2 + bodyLength)
     }
 }

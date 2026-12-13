@@ -53,6 +53,16 @@ class PrimitiveTest {
         )
     }
 
+    /** Finding #21: a short or misaligned record is refused as a record, not with an index error. */
+    @Test
+    fun theOpenerRefusesARecordTooShortToHoldItsTrailer() {
+        val keys = RecordKeys(ByteArray(16) { 1 }, ByteArray(16) { 2 })
+        for (size in listOf(0, 16, 33)) {
+            val error = runCatching { RecordOpener(keys).open(ByteArray(size)) }.exceptionOrNull()
+            assertTrue("$size bytes: $error", error is RecordException)
+        }
+    }
+
     /** Finding #13: a cancelled login stops stretching the password instead of running on. */
     @Test
     fun pbkdf2StopsWhenItsThreadIsInterrupted() {
