@@ -259,7 +259,7 @@ class AppleConnection(
 
         override fun updateEnded() {
             val current = bitmap ?: return
-            _frame.value = Frame(current, ++version)
+            _frame.value = Frame.copyOf(current, ++version)
         }
 
         override fun cursor(shape: CursorShape?) {
@@ -269,7 +269,7 @@ class AppleConnection(
         override fun layout(layout: DisplayLayout) {
             _displays.value = layout
             // The new framebuffer shows once its first update has ended; until then, the old one.
-            bitmap?.let { _frame.value = Frame(it, ++version) }
+            bitmap?.let { _frame.value = Frame.copyOf(it, ++version) }
         }
 
         override fun endedByUser() {

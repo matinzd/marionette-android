@@ -112,7 +112,7 @@ class DemoConnection : RemoteConnection {
         paint.alpha = 255
 
         drawPointer(canvas, desktop.pointerX.toFloat(), desktop.pointerY.toFloat())
-        _frame.value = Frame(bitmap, ++version)
+        _frame.value = Frame.copyOf(bitmap, ++version)
     }
 
     private fun drawPointer(canvas: Canvas, x: Float, y: Float) {

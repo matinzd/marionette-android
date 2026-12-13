@@ -24,8 +24,17 @@ sealed interface RemoteInput {
     data class Clipboard(val text: String) : RemoteInput
 }
 
-/** The framebuffer as the screen draws it. [version] changes with every update. */
-class Frame(val bitmap: Bitmap, val version: Long)
+/**
+ * The framebuffer as the screen draws it. [version] changes with every update. The [bitmap] is
+ * never written after it is published: the RenderThread reads it without a lock, so a session
+ * that kept drawing into it would tear the picture.
+ */
+class Frame(val bitmap: Bitmap, val version: Long) {
+    companion object {
+        /** An immutable copy of [working], which the session goes on writing into. */
+        fun copyOf(working: Bitmap, version: Long) = Frame(working.copy(Bitmap.Config.ARGB_8888, false), version)
+    }
+}
 
 data class ServerInfo(val desktopName: String, val width: Int, val height: Int, val isMac: Boolean)
 
@@ -157,17 +166,21 @@ class VncConnection(
 
     private var frameVersion = 0L
 
+    /** The Bitmap the native code draws into; only copies of it are published. */
+    private var working: Bitmap? = null
+
     private val callbacks = object : VncClient.Callbacks {
         override fun resize(width: Int, height: Int): Bitmap {
             val bitmap = createBitmap(width, height)
             bitmap.eraseColor(android.graphics.Color.BLACK)
-            _frame.value = Frame(bitmap, ++frameVersion)
+            working = bitmap
+            _frame.value = Frame.copyOf(bitmap, ++frameVersion)
             return bitmap
         }
 
         override fun frame() {
-            val current = _frame.value ?: return
-            _frame.value = Frame(current.bitmap, ++frameVersion)
+            val current = working ?: return
+            _frame.value = Frame.copyOf(current, ++frameVersion)
         }
 
         override fun clipboard(bytes: ByteArray) {

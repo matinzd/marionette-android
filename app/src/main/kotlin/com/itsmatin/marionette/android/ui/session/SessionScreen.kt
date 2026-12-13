@@ -83,7 +83,8 @@ import kotlin.math.roundToInt
 @Composable
 fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (String) -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val frame by viewModel.frame.collectAsStateWithLifecycle()
+    // Read only while drawing, so a new frame redraws the picture without recomposing the screen.
+    val frame = viewModel.frame.collectAsStateWithLifecycle()
     val cursor by viewModel.cursor.collectAsStateWithLifecycle()
     val close = {
         viewModel.disconnect()
@@ -112,7 +113,6 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     val imeVisible = WindowInsets.isImeVisible
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        val current = frame
         val viewport = state.viewport
         val cursorImage = remember(cursor) {
             cursor?.takeIf { it.width > 0 && it.height > 0 }?.let { shape ->
@@ -129,10 +129,9 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                 .onSizeChanged { viewModel.layout(it.width.toFloat(), it.height.toFloat()) }
                 .remoteGestures(viewModel),
         ) {
-            if (current != null && viewport != null) {
+            if (viewport != null) {
                 Canvas(Modifier.fillMaxSize()) {
-                    // A new Frame arrives with every update, so reading it here redraws.
-                    current.version
+                    val current = frame.value ?: return@Canvas
                     drawImage(
                         current.bitmap.asImageBitmap(),
                         dstOffset = IntOffset(viewport.offset.x.roundToInt(), viewport.offset.y.roundToInt()),
