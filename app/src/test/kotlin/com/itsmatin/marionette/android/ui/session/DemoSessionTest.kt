@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -143,6 +144,32 @@ class DemoSessionTest {
         assertSame(before, viewModel.frame.value)
         advanceTimeBy(2)
         assertNotSame(before, viewModel.frame.value)
+        viewModel.disconnect()
+    }
+
+    @Test
+    fun aFlingMovesOnlyAZoomedPictureInTouchModeAndStopsAtTheEdge() = runTest {
+        val demo = repository.add("Demo", ComputerConfig(host = "demo"))
+        val viewModel = SessionViewModel(
+            repository,
+            testSecrets(folder.root),
+            ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(ClipboardManager::class.java),
+            demo.id,
+        )
+        viewModel.uiState.first { it.status == SessionStatus.Connected }
+        viewModel.frame.first { it != null }
+        viewModel.layout(1280f, 800f)
+        assertFalse("a fitted picture has nowhere to go", viewModel.canPan())
+
+        viewModel.zoom(2f, ViewPoint(640f, 400f), ViewPoint(0f, 0f))
+        assertTrue(viewModel.pan(ViewPoint(-100f, 0f)))
+        assertEquals(-740f, viewModel.display.value.viewport!!.offset.x, 0.5f)
+        // At the right edge the fling has nothing left to move.
+        assertTrue(viewModel.pan(ViewPoint(-10_000f, 0f)))
+        assertFalse(viewModel.pan(ViewPoint(-10f, 0f)))
+
+        viewModel.setInputMode(InputMode.TRACKPAD)
+        assertFalse(viewModel.pan(ViewPoint(100f, 0f)))
         viewModel.disconnect()
     }
 }

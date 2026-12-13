@@ -673,6 +673,19 @@ class SessionViewModel(
         }
     }
 
+    /** A fling can move the picture: touch mode, and the picture is bigger than the view. */
+    fun canPan(): Boolean = mapper.mode == InputMode.TOUCH && mapper.viewport.isPannable
+
+    /** One step of a fling. False once the picture reached its edges and stopped. */
+    fun pan(delta: ViewPoint): Boolean {
+        if (!canPan()) return false
+        val before = mapper.viewport.offset
+        mapper.viewport = mapper.viewport.pannedBy(delta)
+        if (mapper.viewport.offset == before) return false
+        publishViewport()
+        return true
+    }
+
     /** A pinch: local zoom only, allowed in view-only sessions too. */
     fun zoom(factor: Float, focus: ViewPoint, pan: ViewPoint) {
         mapper.zoom(factor, focus, pan)

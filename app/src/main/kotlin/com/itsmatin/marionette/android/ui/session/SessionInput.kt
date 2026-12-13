@@ -1,5 +1,9 @@
 package com.itsmatin.marionette.android.ui.session
 
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
@@ -46,6 +50,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -79,104 +87,128 @@ private enum class GesturePhase { PENDING, MOVING, LONG_PRESSED, TWO_PENDING, SC
 fun Modifier.remoteGestures(viewModel: SessionViewModel): Modifier = pointerInput(viewModel) {
     val slop = viewConfiguration.touchSlop
     val longPress = viewConfiguration.longPressTimeoutMillis
-    awaitEachGesture {
-        val first = awaitFirstDown(requireUnconsumed = false)
-        var phase = GesturePhase.PENDING
-        var last = first.position
-        var twoStart = Offset.Zero
-        var twoLast = Offset.Zero
-        var spanStart = 0f
-        var spanLast = 0f
-        var twoStartTime = 0L
-        var dragging = false
-        while (true) {
-            val event: PointerEvent? = if (phase == GesturePhase.PENDING) {
-                val remaining = longPress - (currentEvent.changes.first().uptimeMillis - first.uptimeMillis)
-                withTimeoutOrNull(remaining.coerceAtLeast(1)) { awaitPointerEvent() }
-            } else {
-                awaitPointerEvent()
-            }
-            if (event == null) {
-                phase = GesturePhase.LONG_PRESSED
-                viewModel.gesture { longPress(last.view()) }
-                continue
-            }
-            val pressed = event.changes.filter { it.pressed }
-            event.changes.forEach { it.consume() }
-            if (pressed.isEmpty()) {
-                when (phase) {
-                    GesturePhase.PENDING -> viewModel.gesture { tap(last.view()) }
-                    GesturePhase.MOVING, GesturePhase.LONG_PRESSED -> viewModel.gesture { release() }
-                    GesturePhase.TWO_PENDING ->
-                        if (event.changes.first().uptimeMillis - twoStartTime < TWO_FINGER_TAP_MS) {
-                            viewModel.twoFingerTap(twoLast.view())
-                        }
-                    GesturePhase.SCROLLING -> viewModel.gesture { scrollEnded(); PointerMapper.Output(emptyList()) }
-                    GesturePhase.ZOOMING -> viewModel.zoomEnded()
+    val minFling = viewConfiguration.minimumFlingVelocity
+    var fling: Job? = null
+    coroutineScope {
+        awaitEachGesture {
+            val first = awaitFirstDown(requireUnconsumed = false)
+            // A finger on the screen stops a moving picture, as in any scrolling view.
+            fling?.cancel()
+            val velocity = VelocityTracker()
+            velocity.addPosition(first.uptimeMillis, first.position)
+            var phase = GesturePhase.PENDING
+            var last = first.position
+            var twoStart = Offset.Zero
+            var twoLast = Offset.Zero
+            var spanStart = 0f
+            var spanLast = 0f
+            var twoStartTime = 0L
+            var dragging = false
+            while (true) {
+                val event: PointerEvent? = if (phase == GesturePhase.PENDING) {
+                    val remaining = longPress - (currentEvent.changes.first().uptimeMillis - first.uptimeMillis)
+                    withTimeoutOrNull(remaining.coerceAtLeast(1)) { awaitPointerEvent() }
+                } else {
+                    awaitPointerEvent()
                 }
-                break
-            }
-            if (pressed.size >= 2 && (phase == GesturePhase.PENDING || phase == GesturePhase.MOVING)) {
-                if (phase == GesturePhase.MOVING) viewModel.gesture { release() }
-                phase = GesturePhase.TWO_PENDING
-                twoStart = centroid(pressed.map { it.position })
-                twoLast = twoStart
-                spanStart = span(pressed.map { it.position }, twoStart)
-                spanLast = spanStart
-                twoStartTime = event.changes.first().uptimeMillis
-                continue
-            }
-            when (phase) {
-                GesturePhase.PENDING, GesturePhase.MOVING, GesturePhase.LONG_PRESSED -> {
-                    val finger = event.changes.firstOrNull { it.id == first.id && it.pressed } ?: continue
-                    val position = finger.position
-                    // A resting finger always jitters: a long press becomes a drag only past the slop.
-                    val beyondSlop = (position - first.position).getDistance() > slop
-                    if (phase == GesturePhase.PENDING) {
-                        if (!beyondSlop) continue
-                        phase = GesturePhase.MOVING
-                    } else if (phase == GesturePhase.LONG_PRESSED && !dragging) {
-                        if (!beyondSlop) continue
-                        dragging = true
-                    }
-                    val delta = position - last
-                    last = position
-                    viewModel.gesture { drag(position.view(), delta.view()) }
+                if (event == null) {
+                    phase = GesturePhase.LONG_PRESSED
+                    viewModel.gesture { longPress(last.view()) }
+                    continue
                 }
-                GesturePhase.TWO_PENDING, GesturePhase.SCROLLING, GesturePhase.ZOOMING -> {
-                    if (pressed.size < 2) continue
-                    val points = pressed.map { it.position }
-                    val center = centroid(points)
-                    val spread = span(points, center)
-                    val before = phase
-                    val intent = when (phase) {
-                        GesturePhase.SCROLLING -> TwoFingerIntent.SCROLL
-                        GesturePhase.ZOOMING -> TwoFingerIntent.ZOOM
-                        else -> TwoFingerIntent.UNDECIDED
-                    }.next(spanStart, spread, (center - twoStart).getDistance(), slop)
-                    phase = when (intent) {
-                        TwoFingerIntent.UNDECIDED -> GesturePhase.TWO_PENDING
-                        TwoFingerIntent.SCROLL -> GesturePhase.SCROLLING
-                        TwoFingerIntent.ZOOM -> GesturePhase.ZOOMING
-                    }
-                    if (before == GesturePhase.SCROLLING && phase == GesturePhase.ZOOMING) {
-                        viewModel.gesture { scrollEnded(); PointerMapper.Output(emptyList()) }
-                    }
+                val pressed = event.changes.filter { it.pressed }
+                event.changes.forEach { it.consume() }
+                if (pressed.isEmpty()) {
                     when (phase) {
-                        GesturePhase.SCROLLING -> {
-                            val delta = center - twoLast
-                            viewModel.gesture { scroll(center.view(), delta.view()) }
+                        GesturePhase.PENDING -> viewModel.gesture { tap(last.view()) }
+                        GesturePhase.MOVING, GesturePhase.LONG_PRESSED -> {
+                            viewModel.gesture { release() }
+                            // A pan of a zoomed picture carries on and slows down, stopping at its edges.
+                            val speed = velocity.calculateVelocity()
+                            if (phase == GesturePhase.MOVING && hypot(speed.x, speed.y) > minFling && viewModel.canPan()) {
+                                fling = launch {
+                                    var previous = Offset.Zero
+                                    AnimationState(Offset.VectorConverter, Offset.Zero, Offset(speed.x, speed.y))
+                                        .animateDecay(exponentialDecay()) {
+                                            val step = value - previous
+                                            previous = value
+                                            if (!viewModel.pan(step.view())) cancelAnimation()
+                                        }
+                                }
+                            }
                         }
-                        GesturePhase.ZOOMING -> {
-                            // From where the fingers landed on the first step, so the picture stays under them.
-                            val from = if (before == GesturePhase.TWO_PENDING) twoStart else twoLast
-                            val fromSpread = if (before == GesturePhase.TWO_PENDING) spanStart else spanLast
-                            if (fromSpread > 0f) viewModel.zoom(spread / fromSpread, from.view(), (center - from).view())
-                        }
-                        else -> Unit
+                        GesturePhase.TWO_PENDING ->
+                            if (event.changes.first().uptimeMillis - twoStartTime < TWO_FINGER_TAP_MS) {
+                                viewModel.twoFingerTap(twoLast.view())
+                            }
+                        GesturePhase.SCROLLING -> viewModel.gesture { scrollEnded(); PointerMapper.Output(emptyList()) }
+                        GesturePhase.ZOOMING -> viewModel.zoomEnded()
                     }
-                    twoLast = center
-                    spanLast = spread
+                    break
+                }
+                if (pressed.size >= 2 && (phase == GesturePhase.PENDING || phase == GesturePhase.MOVING)) {
+                    if (phase == GesturePhase.MOVING) viewModel.gesture { release() }
+                    phase = GesturePhase.TWO_PENDING
+                    twoStart = centroid(pressed.map { it.position })
+                    twoLast = twoStart
+                    spanStart = span(pressed.map { it.position }, twoStart)
+                    spanLast = spanStart
+                    twoStartTime = event.changes.first().uptimeMillis
+                    continue
+                }
+                when (phase) {
+                    GesturePhase.PENDING, GesturePhase.MOVING, GesturePhase.LONG_PRESSED -> {
+                        val finger = event.changes.firstOrNull { it.id == first.id && it.pressed } ?: continue
+                        val position = finger.position
+                        // A resting finger always jitters: a long press becomes a drag only past the slop.
+                        val beyondSlop = (position - first.position).getDistance() > slop
+                        if (phase == GesturePhase.PENDING) {
+                            if (!beyondSlop) continue
+                            phase = GesturePhase.MOVING
+                        } else if (phase == GesturePhase.LONG_PRESSED && !dragging) {
+                            if (!beyondSlop) continue
+                            dragging = true
+                        }
+                        velocity.addPosition(finger.uptimeMillis, position)
+                        val delta = position - last
+                        last = position
+                        viewModel.gesture { drag(position.view(), delta.view()) }
+                    }
+                    GesturePhase.TWO_PENDING, GesturePhase.SCROLLING, GesturePhase.ZOOMING -> {
+                        if (pressed.size < 2) continue
+                        val points = pressed.map { it.position }
+                        val center = centroid(points)
+                        val spread = span(points, center)
+                        val before = phase
+                        val intent = when (phase) {
+                            GesturePhase.SCROLLING -> TwoFingerIntent.SCROLL
+                            GesturePhase.ZOOMING -> TwoFingerIntent.ZOOM
+                            else -> TwoFingerIntent.UNDECIDED
+                        }.next(spanStart, spread, (center - twoStart).getDistance(), slop)
+                        phase = when (intent) {
+                            TwoFingerIntent.UNDECIDED -> GesturePhase.TWO_PENDING
+                            TwoFingerIntent.SCROLL -> GesturePhase.SCROLLING
+                            TwoFingerIntent.ZOOM -> GesturePhase.ZOOMING
+                        }
+                        if (before == GesturePhase.SCROLLING && phase == GesturePhase.ZOOMING) {
+                            viewModel.gesture { scrollEnded(); PointerMapper.Output(emptyList()) }
+                        }
+                        when (phase) {
+                            GesturePhase.SCROLLING -> {
+                                val delta = center - twoLast
+                                viewModel.gesture { scroll(center.view(), delta.view()) }
+                            }
+                            GesturePhase.ZOOMING -> {
+                                // From where the fingers landed on the first step, so the picture stays under them.
+                                val from = if (before == GesturePhase.TWO_PENDING) twoStart else twoLast
+                                val fromSpread = if (before == GesturePhase.TWO_PENDING) spanStart else spanLast
+                                if (fromSpread > 0f) viewModel.zoom(spread / fromSpread, from.view(), (center - from).view())
+                            }
+                            else -> Unit
+                        }
+                        twoLast = center
+                        spanLast = spread
+                    }
                 }
             }
         }
