@@ -565,7 +565,7 @@ private fun failureTitle(failure: ConnectionFailure): String = stringResource(
     when (failure) {
         is ConnectionFailure.Unreachable -> R.string.failure_unreachable_title
         ConnectionFailure.TimedOut -> R.string.failure_timed_out_title
-        is ConnectionFailure.AuthenticationFailed -> R.string.failure_auth_title
+        is ConnectionFailure.AuthenticationFailed -> if (failure.cancelled) R.string.failure_sign_in_cancelled_title else R.string.failure_auth_title
         is ConnectionFailure.PermissionDenied -> R.string.failure_denied_title
         is ConnectionFailure.UnsupportedServer, is ConnectionFailure.OtherProtocol -> R.string.failure_unsupported_title
         is ConnectionFailure.Busy -> R.string.failure_busy_title
@@ -581,7 +581,10 @@ private fun failureTitle(failure: ConnectionFailure): String = stringResource(
 private fun failureMessage(failure: ConnectionFailure, host: String): String = when (failure) {
     is ConnectionFailure.Unreachable -> withDetail(stringResource(R.string.failure_unreachable, host), failure.detail)
     ConnectionFailure.TimedOut -> stringResource(R.string.failure_timed_out)
-    is ConnectionFailure.AuthenticationFailed -> failure.detail ?: stringResource(R.string.failure_auth)
+    is ConnectionFailure.AuthenticationFailed -> when {
+        failure.cancelled -> stringResource(R.string.failure_sign_in_cancelled)
+        else -> failure.detail ?: stringResource(R.string.failure_auth)
+    }
     is ConnectionFailure.PermissionDenied -> failure.detail ?: stringResource(R.string.failure_denied)
     is ConnectionFailure.UnsupportedServer -> withDetail(stringResource(R.string.failure_unsupported), failure.detail)
     is ConnectionFailure.OtherProtocol -> withDetail(stringResource(R.string.failure_other_protocol), failure.detail)

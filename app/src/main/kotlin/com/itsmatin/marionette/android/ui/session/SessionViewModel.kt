@@ -446,7 +446,7 @@ class SessionViewModel(
                 _uiState.update { it.copy(status = SessionStatus.Failed(ConnectionFailure.NotEncrypted(null))) }
                 return
             }
-            if (promptCancelled) _uiState.update { it.copy(status = SessionStatus.Failed(ConnectionFailure.AuthenticationFailed(null))) }
+            if (promptCancelled) _uiState.update { it.copy(status = SessionStatus.Failed(ConnectionFailure.AuthenticationFailed(null, cancelled = true))) }
             return
         }
         val lostAgain = failure is ConnectionFailure.Unreachable || failure == ConnectionFailure.TimedOut

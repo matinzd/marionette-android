@@ -32,8 +32,11 @@ sealed interface ConnectionFailure {
 
     data object TimedOut : ConnectionFailure
 
-    /** The server refused the password. [detail] is the server's text, if it sent any. */
-    data class AuthenticationFailed(val detail: String?) : ConnectionFailure
+    /**
+     * The server refused the password, or the person cancelled the sign-in ([cancelled]). [detail]
+     * is the server's text, if it sent any.
+     */
+    data class AuthenticationFailed(val detail: String?, val cancelled: Boolean = false) : ConnectionFailure
 
     /** The server turned the connection away. */
     data class PermissionDenied(val detail: String?) : ConnectionFailure

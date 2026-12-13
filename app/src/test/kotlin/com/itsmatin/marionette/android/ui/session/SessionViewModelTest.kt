@@ -164,6 +164,23 @@ class SessionViewModelTest {
         settled(mac)
     }
 
+    /** A sign-in the person cancelled is not a wrong password, but it still offers a way to try again. */
+    @Test
+    fun aCancelledSignInIsNotAWrongPassword() = runTest {
+        val secrets = testSecrets(folder.root)
+        val computer = repository.add("Studio", ComputerConfig(host = "studio.local", backend = Backend.APPLE))
+        val viewModel = SessionViewModel(repository, secrets, clipboard, computer.id) { _, _, request, prompts ->
+            prompts.credentials(CredentialRequest(1, rejected = false, !request.isOwn, needsUsername = true))
+                ?: throw ConnectionException(ConnectionFailure.Cancelled)
+            FakeRemote(isEncrypted = true, isServerAuthenticated = true)
+        }
+        viewModel.uiState.first { it.credentialPrompt != null }
+        viewModel.cancelCredentials()
+        val failed = viewModel.uiState.first { it.status is SessionStatus.Failed }.status as SessionStatus.Failed
+        assertEquals(ConnectionFailure.AuthenticationFailed(null, cancelled = true), failed.failure)
+        assertEquals(listOf(RecoveryAction.EDIT_CREDENTIALS, RecoveryAction.RETRY), failed.failure.recoveryActions)
+    }
+
     /** Finding #6: a Mac that proved itself has both marks, and plain VNC never encrypts. */
     @Test
     fun aMacThatEncryptedBeforeIsNotOfferedConnectAnyway() = runTest {
