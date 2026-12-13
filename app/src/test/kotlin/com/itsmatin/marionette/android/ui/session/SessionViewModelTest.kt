@@ -2,11 +2,14 @@ package com.itsmatin.marionette.android.ui.session
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.security.keystore.UserNotAuthenticatedException
 import androidx.test.core.app.ApplicationProvider
 import com.itsmatin.marionette.android.ard.CursorShape
 import com.itsmatin.marionette.android.ard.DisplayLayout
 import com.itsmatin.marionette.android.data.Computer
 import com.itsmatin.marionette.android.data.ComputerConfig
+import com.itsmatin.marionette.android.data.FakeCipher
+import com.itsmatin.marionette.android.data.SecretCipher
 import com.itsmatin.marionette.android.data.SecretStore
 import com.itsmatin.marionette.android.data.inMemoryDatabase
 import com.itsmatin.marionette.android.data.testRepository
@@ -14,6 +17,7 @@ import com.itsmatin.marionette.android.data.testSecrets
 import com.itsmatin.marionette.android.session.Backend
 import com.itsmatin.marionette.android.session.ConnectionException
 import com.itsmatin.marionette.android.session.ConnectionPrompts
+import com.itsmatin.marionette.android.session.CredentialRequest
 import com.itsmatin.marionette.android.session.RemoteConnection
 import com.itsmatin.marionette.android.session.RungRequest
 import com.itsmatin.marionette.android.session.UnencryptedReason
@@ -134,5 +138,43 @@ class SessionViewModelTest {
         assertEquals(ConnectionFailure.IdentityUnverifiable("Studio", encryptedBefore = true), failed.failure)
         assertTrue(RecoveryAction.CONNECT_WITHOUT_VERIFYING !in failed.failure.recoveryActions)
         assertEquals("plain VNC never ran", listOf(Backend.APPLE), asked.map { it.first })
+    }
+
+    /**
+     * Finding #9: the protected key's unlock lasts 30 seconds, so saving a replacement typed later
+     * can fail. The person is told, and the saved password that was turned down is not kept.
+     */
+    @Test
+    fun aReplacementThatCannotBeSavedStillDropsTheRejectedPassword() = runTest {
+        val cipher = object : SecretCipher {
+            val inner = FakeCipher()
+            var unlockExpired = false
+
+            override fun encrypt(plain: ByteArray, protected: Boolean): ByteArray {
+                if (protected && unlockExpired) throw UserNotAuthenticatedException()
+                return inner.encrypt(plain, protected)
+            }
+
+            override fun decrypt(sealed: ByteArray, protected: Boolean): ByteArray = inner.decrypt(sealed, protected)
+        }
+        val secrets = testSecrets(folder.root, cipher)
+        val computer = repository.add("Studio", ComputerConfig(host = "studio.local", username = "dev", backend = Backend.APPLE))
+        secrets.savePassword(computer, "old".toByteArray(), protected = true)
+        cipher.unlockExpired = true
+
+        val viewModel = SessionViewModel(repository, secrets, clipboard, computer.id) { _, _, request, prompts ->
+            val saved = prompts.credentials(CredentialRequest(1, rejected = false, !request.isOwn, needsUsername = true))!!
+            assertArrayEquals("old".toByteArray(), saved.password)
+            // The Mac turns it down; the person types the new one.
+            prompts.credentials(CredentialRequest(2, rejected = true, !request.isOwn, needsUsername = true))
+            FakeRemote(isEncrypted = true, isServerAuthenticated = true)
+        }
+        viewModel.uiState.first { it.needsUnlock }
+        viewModel.unlocked(true)
+        viewModel.uiState.first { it.credentialPrompt != null }
+        viewModel.submitCredentials("dev", "new", remember = true)
+        val connected = viewModel.uiState.first { it.status == SessionStatus.Connected && it.passwordNotSaved }
+        assertTrue(connected.passwordNotSaved)
+        assertEquals(SecretStore.Status.NONE, secrets.status(computer))
     }
 }

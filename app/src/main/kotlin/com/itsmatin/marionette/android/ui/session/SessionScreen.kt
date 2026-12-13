@@ -158,7 +158,7 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
         }
 
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-            StatusBanner(state, onDismiss = viewModel::dismissUnencryptedNotice)
+            StatusBanner(state, onDismiss = viewModel::dismissUnencryptedNotice, onDismissPasswordNotice = viewModel::dismissPasswordNotSaved)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (val status = state.status) {
                     SessionStatus.Loading, SessionStatus.Connecting -> if (
@@ -266,17 +266,12 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
 private val LOCAL_NETWORK_ACTIONS = listOf(RecoveryAction.RETRY, RecoveryAction.OPEN_SETTINGS, RecoveryAction.SHOW_LOCAL_NETWORK_HELP)
 
 @Composable
-private fun StatusBanner(state: SessionUiState, onDismiss: () -> Unit) {
+private fun StatusBanner(state: SessionUiState, onDismiss: () -> Unit, onDismissPasswordNotice: () -> Unit) {
     if (state.unencryptedFallback && state.status == SessionStatus.Connected) {
-        Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-            Surface(Modifier.widthIn(max = 480.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(stringResource(R.string.unencrypted_fallback_title), style = MaterialTheme.typography.titleSmall)
-                    Text(stringResource(R.string.unencrypted_fallback), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = onDismiss, Modifier.align(Alignment.End)) { Text(stringResource(R.string.dismiss)) }
-                }
-            }
-        }
+        Notice(stringResource(R.string.unencrypted_fallback_title), stringResource(R.string.unencrypted_fallback), onDismiss)
+    }
+    if (state.passwordNotSaved && state.status == SessionStatus.Connected) {
+        Notice(stringResource(R.string.password_not_saved_title), stringResource(R.string.password_not_saved), onDismissPasswordNotice)
     }
     Row(
         Modifier.fillMaxWidth().padding(8.dp),
@@ -299,6 +294,19 @@ private fun StatusBanner(state: SessionUiState, onDismiss: () -> Unit) {
                     Icon(Icons.Filled.LockOpen, contentDescription = null, Modifier.size(16.dp))
                     Text(stringResource(R.string.not_secure), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelMedium)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Notice(title: String, message: String, onDismiss: () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+        Surface(Modifier.widthIn(max = 480.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer) {
+            Column(Modifier.padding(12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(message, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onDismiss, Modifier.align(Alignment.End)) { Text(stringResource(R.string.dismiss)) }
             }
         }
     }

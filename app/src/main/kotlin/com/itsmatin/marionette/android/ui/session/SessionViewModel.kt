@@ -13,8 +13,10 @@ import com.itsmatin.marionette.android.data.AppPreferences
 import com.itsmatin.marionette.android.data.Computer
 import com.itsmatin.marionette.android.data.ComputerConfig
 import com.itsmatin.marionette.android.data.ComputerRepository
+import com.itsmatin.marionette.android.data.KeystoreCipher
 import com.itsmatin.marionette.android.data.SecretStore
 import com.itsmatin.marionette.android.data.ThumbnailStore
+import com.itsmatin.marionette.android.data.isKeystoreRefusal
 import com.itsmatin.marionette.android.demo.DemoConnection
 import com.itsmatin.marionette.android.input.InputMode
 import com.itsmatin.marionette.android.input.KeyCode
@@ -47,7 +49,6 @@ import com.itsmatin.marionette.android.vnc.Frame
 import com.itsmatin.marionette.android.vnc.ReconnectionPolicy
 import com.itsmatin.marionette.android.vnc.RemoteInput
 import com.itsmatin.marionette.android.vnc.ServerInfo
-import java.security.GeneralSecurityException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -96,6 +97,8 @@ data class SessionUiState(
     val displays: DisplayLayout? = null,
     /** Asking whether a first session may go ahead without encryption, and why it would not be encrypted. */
     val unencryptedWarning: UnencryptedReason? = null,
+    /** "Remember Password" was asked for, but the Keystore would not save it. */
+    val passwordNotSaved: Boolean = false,
 ) {
     val acceptsInput: Boolean get() = status == SessionStatus.Connected && computer?.config?.viewOnly != true
 }
@@ -209,7 +212,8 @@ class SessionViewModel(
                 known.setOwn(
                     try {
                         secrets.password(computer)
-                    } catch (_: GeneralSecurityException) {
+                    } catch (error: Exception) {
+                        if (!isKeystoreRefusal(error)) throw error
                         null
                     },
                     saved = true,
@@ -358,23 +362,39 @@ class SessionViewModel(
         if (session.isEncrypted) secrets.setMark(computer, SecretStore.Mark.ENCRYPTED_BEFORE)
     }
 
-    /** A typed password that worked becomes the session's; on the computer's own rung it may be saved. */
+    /**
+     * A typed password that worked becomes the session's; on the computer's own rung it may be
+     * saved. A protected key may refuse: its unlock lasts [KeystoreCipher.UNLOCK_SECONDS], and
+     * the person may have taken longer. Then they are told, and a saved password that was turned
+     * down is still forgotten, as it would only fail again.
+     */
     private suspend fun keepTypedCredentials(computer: Computer, ownRung: Boolean) {
         val given = known.connected(ownRung) ?: return
         try {
+            var notSaved = false
             if (given.remember) {
-                secrets.savePassword(computer, given.password, protected = savedIsProtected)
-                known.markSaved()
-            } else if (known.savedRejected) {
-                // The saved password no longer works; keeping it would only fail again.
+                try {
+                    secrets.savePassword(computer, given.password, protected = savedIsProtected)
+                    known.markSaved()
+                    return
+                } catch (error: Exception) {
+                    if (!isKeystoreRefusal(error)) throw error
+                    Log.w(TAG, "Could not save the password", error)
+                    notSaved = true
+                }
+            }
+            if (known.savedRejected) {
                 secrets.forgetPassword(computer.id)
                 known.savedRejected = false
             }
-        } catch (error: Exception) {
-            Log.w(TAG, "Could not save the password", error)
+            if (notSaved) _uiState.update { it.copy(passwordNotSaved = true) }
         } finally {
             given.password.fill(0)
         }
+    }
+
+    fun dismissPasswordNotSaved() {
+        _uiState.update { it.copy(passwordNotSaved = false) }
     }
 
     private fun attach(session: RemoteConnection) {

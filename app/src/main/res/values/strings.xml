@@ -73,6 +73,8 @@
     <string name="session_own">Log In as Yourself</string>
     <string name="session_own_body">You get your own session in the background. %1$s is not interrupted.</string>
     <string name="waiting_for_user">Waiting for %1$s to respond…</string>
+    <string name="password_not_saved_title">Password Not Saved</string>
+    <string name="password_not_saved">The password could not be saved, because the device unlock expired or the device refused. You will be asked for it next time.</string>
     <string name="unencrypted_fallback_title">Connected Without Encryption</string>
     <string name="unencrypted_warning_title">Connect Without Encryption?</string>
     <string name="unencrypted_warning_not_a_mac">“%1$s” answered as a plain VNC server, not a Mac. Plain VNC does not encrypt the session and cannot prove which computer answered. Others on the network could see what you type and see, and your saved password. If you expected a Mac, something on the network may be pretending to be it.</string>

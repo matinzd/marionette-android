@@ -4,6 +4,7 @@ import com.itsmatin.marionette.android.data.Computer
 import com.itsmatin.marionette.android.data.ComputerConfig
 import com.itsmatin.marionette.android.data.ConnectionMode
 import com.itsmatin.marionette.android.data.FakeCipher
+import com.itsmatin.marionette.android.data.SecretCipher
 import com.itsmatin.marionette.android.data.SecretStore
 import com.itsmatin.marionette.android.data.inMemoryDatabase
 import com.itsmatin.marionette.android.data.testRepository
@@ -153,6 +154,22 @@ class EditorViewModelTest {
         val moved = repository.get(original.id)!!
         assertNull(secrets.password(moved))
         assertEquals(SecretStore.Status.NONE, secrets.status(original))
+    }
+
+    /** Finding #9: the Keystore throws IllegalStateException when the screen lock went away; the editor says so. */
+    @Test
+    fun aKeystoreThatRefusesToMakeAKeyIsReportedNotThrown() = runTest {
+        val refusing = object : SecretCipher {
+            override fun encrypt(plain: ByteArray, protected: Boolean): ByteArray = throw IllegalStateException("no secure lock screen")
+
+            override fun decrypt(sealed: ByteArray, protected: Boolean): ByteArray = throw IllegalStateException("no secure lock screen")
+        }
+        val store = SecretStore(PreferenceDataStoreFactory.create(scope = backgroundScope) { File(folder.root, "refusing.preferences_pb") }, refusing)
+        val viewModel = EditorViewModel(repository, store, computerId = null)
+        viewModel.edit { it.copy(address = "studio.local", password = "pw", protectPassword = true) }
+        viewModel.save()
+        val state = viewModel.uiState.first { it.passwordFailed || it.isDone }
+        assertTrue(state.passwordFailed)
     }
 
     @Test

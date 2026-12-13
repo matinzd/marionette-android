@@ -8,6 +8,7 @@ import com.itsmatin.marionette.android.data.ComputerRepository
 import com.itsmatin.marionette.android.data.ConnectionMode
 import com.itsmatin.marionette.android.data.ParsedAddress
 import com.itsmatin.marionette.android.data.SecretStore
+import com.itsmatin.marionette.android.data.isKeystoreRefusal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -144,7 +145,8 @@ class EditorViewModel(
             return try {
                 secrets.savePassword(computer, bytes, fields.protectPassword)
                 true
-            } catch (_: java.security.GeneralSecurityException) {
+            } catch (error: Exception) {
+                if (!isKeystoreRefusal(error)) throw error
                 false
             } finally {
                 bytes.fill(0)

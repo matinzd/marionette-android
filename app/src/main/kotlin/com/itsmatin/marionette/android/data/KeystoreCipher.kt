@@ -5,11 +5,21 @@ import android.content.pm.PackageManager
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
+import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.ProviderException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * How Android Keystore says no: a [GeneralSecurityException] (a protected key whose unlock has
+ * expired is a `UserNotAuthenticatedException`), a [ProviderException] from the keystore service,
+ * or an [IllegalStateException] when the device has no secure lock screen left.
+ */
+fun isKeystoreRefusal(error: Throwable): Boolean =
+    error is GeneralSecurityException || error is ProviderException || error is IllegalStateException
 
 /**
  * AES-256-GCM with keys that never leave Android Keystore (StrongBox when the device has one).
