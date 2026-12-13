@@ -30,6 +30,10 @@ class TouchGestures(
     /** How close a second two-finger tap must land to make a double tap. */
     private val doubleTapSlop: Float,
     private val onLongPress: () -> Unit,
+    /** How close to an edge a held drag makes the picture follow, in view pixels. */
+    private val autoPanEdge: Float = 132f,
+    /** How fast the picture follows at the very edge, in view pixels a second. */
+    private val autoPanSpeed: Float = 2700f,
 ) {
     private var phase = GesturePhase.PENDING
     private var firstId = 0L
@@ -49,6 +53,15 @@ class TouchGestures(
     private var twoTap = true
     private var dragging = false
     private val velocity = VelocityTracker()
+
+    /** A drag holds the button near an edge of a zoomed picture: [tick] moves the picture each frame. */
+    val autoPans: Boolean
+        get() = phase == GesturePhase.LONG_PRESSED && dragging &&
+            viewModel.autoPanVelocity(last.view(), autoPanEdge, autoPanSpeed) != ViewPoint(0f, 0f)
+
+    /** One frame of edge auto-pan, [seconds] after the last; false once it has stopped. */
+    fun tick(seconds: Float): Boolean =
+        phase == GesturePhase.LONG_PRESSED && dragging && viewModel.autoPan(last.view(), seconds, autoPanEdge, autoPanSpeed)
 
     /** Until this is false, the gesture becomes a long press if no event comes in time. */
     val waitsForLongPress: Boolean get() = phase == GesturePhase.PENDING

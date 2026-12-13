@@ -153,6 +153,28 @@ data class Viewport(
         return if (dx == 0f && dy == 0f) this else pannedBy(ViewPoint(dx, dy))
     }
 
+    /**
+     * How fast the framebuffer should move, in view pixels a second, while something is dragged
+     * at [point]: non-zero only within [edgeWidth] of an edge of the uncovered view, growing to
+     * [maxSpeed] at the edge, and only where there is more of the framebuffer to bring in. After
+     * Marionette for iOS (`ViewportModel.edgeAutoPanVelocity`). Feed `velocity × seconds` to [pannedBy].
+     */
+    fun edgeAutoPanVelocity(point: ViewPoint, edgeWidth: Float, maxSpeed: Float): ViewPoint {
+        if (edgeWidth <= 0f || maxSpeed <= 0f) return ViewPoint(0f, 0f)
+        fun axis(position: Float, upper: Float, origin: Float, extent: Float): Float {
+            if (extent <= upper + TOLERANCE) return 0f
+            val nearLower = ((edgeWidth - position) / edgeWidth).coerceIn(0f, 1f)
+            val nearUpper = ((position - (upper - edgeWidth)) / edgeWidth).coerceIn(0f, 1f)
+            // Dragging towards the left or top edge brings in what is beyond it: the framebuffer moves forward.
+            if (nearLower >= nearUpper) return if (nearLower > 0f && origin < -TOLERANCE) maxSpeed * nearLower else 0f
+            return if (origin > upper - extent + TOLERANCE) -maxSpeed * nearUpper else 0f
+        }
+        return ViewPoint(
+            axis(point.x, viewWidth, offset.x, contentWidth),
+            axis(point.y, visibleHeight, offset.y, contentHeight),
+        )
+    }
+
     /** A free zoom close to fit, fill or actual size becomes that mode, so a pinch lands exactly on it. */
     fun snapped(): Viewport {
         if (mode != ZoomMode.FREE) return this
@@ -199,5 +221,8 @@ data class Viewport(
 
         /** Above this zoom, a two-finger double tap zooms back out. */
         const val TAP_ZOOM_FROM = 1.5f
+
+        /** Below anything visible, above floating-point noise. */
+        private const val TOLERANCE = 0.005f
     }
 }

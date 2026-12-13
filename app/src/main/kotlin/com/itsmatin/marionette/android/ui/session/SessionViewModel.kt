@@ -788,6 +788,31 @@ class SessionViewModel(
         return true
     }
 
+    /**
+     * How fast the picture follows a drag held at [at] near an edge: only for a touch-mode drag
+     * that holds the button, and only where there is more of the picture to bring in.
+     */
+    fun autoPanVelocity(at: ViewPoint, edgeWidth: Float, maxSpeed: Float): ViewPoint {
+        val none = ViewPoint(0f, 0f)
+        if (mapper.mode != InputMode.TOUCH || mapper.buttons == 0 || !takesTouch) return none
+        return mapper.viewport.edgeAutoPanVelocity(at, edgeWidth, maxSpeed)
+    }
+
+    /**
+     * One frame of edge auto-pan, [seconds] after the last: the picture moves, and the held
+     * button follows what is now under the resting finger. False once there is nothing to do.
+     */
+    fun autoPan(at: ViewPoint, seconds: Float, edgeWidth: Float, maxSpeed: Float): Boolean {
+        val velocity = autoPanVelocity(at, edgeWidth, maxSpeed)
+        if (velocity == ViewPoint(0f, 0f)) return false
+        val step = seconds.coerceIn(0f, MAX_AUTO_PAN_STEP_S)
+        val before = mapper.viewport.offset
+        mapper.viewport = mapper.viewport.pannedBy(ViewPoint(velocity.x * step, velocity.y * step))
+        if (mapper.viewport.offset == before) return step == 0f
+        gesture { drag(at, ViewPoint(0f, 0f)) }
+        return true
+    }
+
     /** A pinch: local zoom only, allowed in view-only sessions too. */
     fun zoom(factor: Float, focus: ViewPoint, pan: ViewPoint) {
         // Before the first frame there is nothing to zoom, and the saved mode must stay.
@@ -981,6 +1006,9 @@ class SessionViewModel(
 
         /** How long a two-finger tap waits for a second one; Android's double-tap timeout. */
         const val DOUBLE_TAP_MS = 300L
+
+        /** A late frame moves the picture no further than this much time's worth, as on iOS. */
+        const val MAX_AUTO_PAN_STEP_S = 0.1f
 
         /** How long "Not Secure" shows in full after connecting. */
         const val NOT_SECURE_BANNER_MS = 4_000L

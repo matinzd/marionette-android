@@ -45,6 +45,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -87,7 +88,12 @@ fun Modifier.remoteGestures(viewModel: SessionViewModel, onLongPress: () -> Unit
                 // Android's double-tap slop.
                 100.dp.toPx(),
                 onLongPress,
+                // The iOS app's 44 points and 900 points a second.
+                autoPanEdge = 44.dp.toPx(),
+                autoPanSpeed = 900.dp.toPx(),
             )
+            // Moves the picture while a held drag rests near an edge, where no events come.
+            var autoPanning: Job? = null
             gesture.down(Touch(first.id.value, first.position, true), first.uptimeMillis)
             var ended = false
             try {
@@ -112,8 +118,19 @@ fun Modifier.remoteGestures(viewModel: SessionViewModel, onLongPress: () -> Unit
                         gesture.fling?.let { speed -> flinging = launch { fling(viewModel, speed) } }
                         break
                     }
+                    if (gesture.autoPans && autoPanning?.isActive != true) {
+                        autoPanning = launch {
+                            var previous = withFrameNanos { it }
+                            while (true) {
+                                val now = withFrameNanos { it }
+                                if (!gesture.tick((now - previous) / 1_000_000_000f)) break
+                                previous = now
+                            }
+                        }
+                    }
                 }
             } finally {
+                autoPanning?.cancel()
                 // Also when the screen goes mid-gesture (a rotation): no button stays down on the server.
                 if (!ended) gesture.cancel()
             }
