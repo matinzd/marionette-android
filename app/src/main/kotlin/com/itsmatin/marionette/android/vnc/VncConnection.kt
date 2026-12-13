@@ -97,6 +97,11 @@ class VncConnection(
         val tcp = Socket()
         socket = tcp
         try {
+            // A close() that came before the socket was set found nothing to shut down.
+            if (closed) {
+                listener.onFailed(ConnectionFailure.Cancelled, false)
+                return
+            }
             try {
                 tcp.tcpNoDelay = true
                 // A sleeping computer can take 10 s to accept TCP after network wake.

@@ -10,6 +10,7 @@ import com.itsmatin.marionette.android.vnc.ServerInfo
 import com.itsmatin.marionette.android.vnc.VncConnection
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -20,6 +21,13 @@ import kotlinx.coroutines.flow.StateFlow
 object VncRung {
     const val MAX_PROMPTS = 3
 
+    /**
+     * TCP connect (up to 20 s for a sleeping computer) and the RFB handshake. LibVNCClient reads
+     * the handshake with no timeout of its own, so a server that accepts TCP and then says
+     * nothing would otherwise keep the attempt waiting for ever.
+     */
+    const val ATTEMPT_TIMEOUT_MS = 40_000L
+
     suspend fun connect(host: String, port: Int, request: RungRequest, prompts: ConnectionPrompts): VncRemote {
         var password = prompts.knownPassword(fromFallbackRung = !request.isOwn)
         var prompted = 0
@@ -28,10 +36,14 @@ object VncRung {
             val tried = password != null
             password?.fill(0)
             val result = try {
-                remote.connected.await()
+                withTimeoutOrNull(ATTEMPT_TIMEOUT_MS) { remote.connected.await() }
             } catch (cancel: CancellationException) {
                 remote.close()
                 throw cancel
+            }
+            if (result == null) {
+                remote.close()
+                throw ConnectionException(ConnectionFailure.TimedOut)
             }
             when (result) {
                 is VncRemote.Result.Connected -> return remote
