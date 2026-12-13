@@ -357,6 +357,8 @@ class AppleConnection(
 
     override fun selectDisplay(id: Long?) = execute { engine.selectDisplay(id) }
 
+    override fun setSuspended(suspended: Boolean) = execute { engine.setSuspended(suspended) }
+
     override fun close() {
         if (closed) return
         closed = true

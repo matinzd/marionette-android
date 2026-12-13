@@ -28,10 +28,13 @@ import com.itsmatin.marionette.android.vnc.Frame
 import com.itsmatin.marionette.android.vnc.RecoveryAction
 import com.itsmatin.marionette.android.vnc.RemoteInput
 import com.itsmatin.marionette.android.vnc.ServerInfo
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -45,6 +48,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 private class FakeRemote(override val isEncrypted: Boolean, override val isServerAuthenticated: Boolean) : RemoteConnection {
+    val suspensions = mutableListOf<Boolean>()
+
+    override fun setSuspended(suspended: Boolean) {
+        suspensions += suspended
+    }
+
     override val info = ServerInfo("Studio", 10, 10, isMac = isEncrypted)
     override val frame: StateFlow<Frame?> = MutableStateFlow(null)
     override val cursor: StateFlow<CursorShape?> = MutableStateFlow(null)
@@ -176,5 +185,42 @@ class SessionViewModelTest {
         val connected = viewModel.uiState.first { it.status == SessionStatus.Connected && it.passwordNotSaved }
         assertTrue(connected.passwordNotSaved)
         assertEquals(SecretStore.Status.NONE, secrets.status(computer))
+    }
+
+    /**
+     * Finding #16: the grace period ends any session work in the background, not only a session
+     * that is connected, and a connected one stops the Mac's pushed pictures meanwhile.
+     */
+    @Test
+    fun theBackgroundGraceEndsAnAttemptAndPausesASession() = runTest {
+        val secrets = testSecrets(folder.root)
+        val computer = repository.add("Studio", ComputerConfig(host = "studio.local", backend = Backend.APPLE))
+        var attempts = 0
+        val firstStarted = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        val remote = FakeRemote(isEncrypted = true, isServerAuthenticated = true)
+        val viewModel = SessionViewModel(repository, secrets, clipboard, computer.id) { _, _, _, _ ->
+            if (++attempts == 1) {
+                firstStarted.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancelled.complete(Unit)
+                }
+            }
+            remote
+        }
+        firstStarted.await()
+        viewModel.onBackground()
+        advanceTimeBy(26_000)
+        cancelled.await()
+
+        viewModel.onForeground()
+        viewModel.uiState.first { it.status == SessionStatus.Connected }
+        assertEquals(2, attempts)
+
+        viewModel.onBackground()
+        viewModel.onForeground()
+        assertEquals(listOf(true, false), remote.suspensions)
     }
 }

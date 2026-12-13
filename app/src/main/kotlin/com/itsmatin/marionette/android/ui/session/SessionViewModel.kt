@@ -512,14 +512,21 @@ class SessionViewModel(
         closeConnection()
     }
 
-    /** The app went to the background: the session ends cleanly after a grace period. */
+    /**
+     * The app went to the background: the Mac stops pushing pictures, and after a grace period
+     * the session, or an attempt or reconnection still going on, ends cleanly.
+     */
     fun onBackground() {
+        connection?.setSuspended(true)
         backgroundJob?.cancel()
         backgroundJob = viewModelScope.launch {
             delay(BACKGROUND_GRACE_MS)
-            if (_uiState.value.status == SessionStatus.Connected) {
+            val status = _uiState.value.status
+            if (status == SessionStatus.Connected || status == SessionStatus.Connecting || status is SessionStatus.Reconnecting) {
                 endedInBackground = true
                 disconnect()
+                // Not connected any more; the way back is a fresh attempt.
+                _uiState.update { it.copy(status = SessionStatus.Connecting) }
             }
         }
     }
@@ -530,6 +537,8 @@ class SessionViewModel(
         if (endedInBackground) {
             endedInBackground = false
             retry()
+        } else {
+            connection?.setSuspended(false)
         }
     }
 

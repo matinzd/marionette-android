@@ -33,6 +33,9 @@ interface RemoteConnection : LadderSession {
 
     /** Shows one display, or all of them with `null`. */
     fun selectDisplay(id: Long?)
+
+    /** Stops pushed updates while the app is in the background, or starts them again. */
+    fun setSuspended(suspended: Boolean) = Unit
 }
 
 /** What the sign-in dialog asks for. */
