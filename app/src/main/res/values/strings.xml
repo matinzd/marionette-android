@@ -39,6 +39,112 @@
 
     <!-- Session -->
     <string name="disconnect">Disconnect</string>
-    <string name="session_placeholder">Sessions are not available yet.</string>
-    <string name="session_engine">VNC engine: LibVNCClient %1$s</string>
+    <string name="connecting_to">Connecting to %1$s…</string>
+    <string name="reconnecting">Reconnecting… (try %1$d of %2$d)</string>
+    <string name="not_secure">Not Secure</string>
+    <string name="retry">Try Again</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="close">Close</string>
+    <string name="edit_connection">Edit Connection</string>
+    <string name="edit_credentials">Edit Password</string>
+    <string name="keyboard">Keyboard</string>
+    <string name="switch_to_trackpad">Use as Trackpad</string>
+    <string name="switch_to_touch">Use Touch</string>
+    <string name="paste">Paste</string>
+    <string name="paste_from_device">Paste from This Device</string>
+    <string name="paste_login_password">Type Login Password</string>
+    <string name="shortcuts">Shortcuts</string>
+    <string name="more">More</string>
+    <string name="scale_to_fit">Scale to Fit</string>
+    <string name="actual_size">Actual Size</string>
+    <string name="sign_in_title">Sign In to %1$s</string>
+    <string name="sign_in_body">Enter the VNC password for this computer.</string>
+    <string name="password_not_accepted">The password was not accepted.</string>
+    <string name="remember_password">Remember Password</string>
+    <string name="sign_in">Sign In</string>
+    <string name="unlock_title">Unlock the saved password</string>
+    <string name="unlock_failed">The saved password stayed locked. Enter it to sign in.</string>
+    <string name="computer_missing">This computer no longer exists.</string>
+
+    <!-- Connection failures -->
+    <string name="failure_unreachable_title">Can’t Reach Computer</string>
+    <string name="failure_unreachable">“%1$s” didn’t respond. Check that it’s awake, on the network, and shares its screen over VNC.</string>
+    <string name="failure_timed_out_title">Connection Timed Out</string>
+    <string name="failure_timed_out">The computer didn’t answer in time.</string>
+    <string name="failure_auth_title">Sign-In Failed</string>
+    <string name="failure_auth">The password is incorrect.</string>
+    <string name="failure_denied_title">Not Allowed</string>
+    <string name="failure_denied">The computer turned the connection away.</string>
+    <string name="failure_unsupported_title">Unsupported Computer</string>
+    <string name="failure_unsupported">The computer offers no sign-in this app can use yet. Turn on VNC password access, or wait for a later version that signs in to Mac accounts.</string>
+    <string name="failure_busy_title">Computer Is Busy</string>
+    <string name="ended_remote_title">The Remote Computer Ended the Session</string>
+    <string name="ended_remote">Someone at the computer ended screen sharing, or it logged out or shut down.</string>
+    <string name="ended_lost_title">Connection Lost</string>
+    <string name="ended_lost">The network connection to the computer was interrupted.</string>
+    <string name="ended_protocol_title">Unexpected Response</string>
+    <string name="ended_protocol">The computer sent something this app couldn’t read.</string>
+    <string name="failure_detail">%1$s (%2$s)</string>
+
+    <!-- Key bar -->
+    <string name="key_escape">Escape</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_left">Left arrow</string>
+    <string name="key_right">Right arrow</string>
+    <string name="key_up">Up arrow</string>
+    <string name="key_down">Down arrow</string>
+    <string name="modifier_state_one_shot">%1$s, for the next key</string>
+    <string name="modifier_state_locked">%1$s, locked</string>
+    <string name="modifier_control">Control</string>
+    <string name="modifier_option">Option</string>
+    <string name="modifier_shift">Shift</string>
+    <string name="modifier_command">Command</string>
+    <string name="modifier_function">Function</string>
+
+    <!-- Shortcuts -->
+    <string name="shortcuts_system">System</string>
+    <string name="shortcuts_windows">Windows and Apps</string>
+    <string name="shortcuts_editing">Editing</string>
+    <string name="shortcuts_screenshots">Screenshots</string>
+    <string name="shortcut_spotlight">Spotlight</string>
+    <string name="shortcut_app_switcher">App Switcher</string>
+    <string name="shortcut_mission_control">Mission Control</string>
+    <string name="shortcut_app_windows">App Windows</string>
+    <string name="shortcut_space_left">Move Left a Space</string>
+    <string name="shortcut_space_right">Move Right a Space</string>
+    <string name="shortcut_force_quit">Force Quit…</string>
+    <string name="shortcut_lock_screen">Lock Screen</string>
+    <string name="shortcut_log_out">Log Out…</string>
+    <string name="shortcut_dock_hiding">Dock Hiding</string>
+    <string name="shortcut_emoji">Emoji &amp; Symbols</string>
+    <string name="shortcut_close_window">Close Window</string>
+    <string name="shortcut_minimise">Minimise</string>
+    <string name="shortcut_hide_app">Hide App</string>
+    <string name="shortcut_quit_app">Quit App</string>
+    <string name="shortcut_new_window">New Window</string>
+    <string name="shortcut_new_tab">New Tab</string>
+    <string name="shortcut_next_window">Next Window</string>
+    <string name="shortcut_full_screen">Full Screen</string>
+    <string name="shortcut_settings">Settings…</string>
+    <string name="shortcut_copy">Copy</string>
+    <string name="shortcut_cut">Cut</string>
+    <string name="shortcut_paste">Paste</string>
+    <string name="shortcut_undo">Undo</string>
+    <string name="shortcut_redo">Redo</string>
+    <string name="shortcut_select_all">Select All</string>
+    <string name="shortcut_find">Find</string>
+    <string name="shortcut_save">Save</string>
+    <string name="shortcut_screenshot_screen">Screenshot of Entire Screen</string>
+    <string name="shortcut_screenshot_selection">Screenshot of Selection</string>
+    <string name="shortcut_screenshot_options">Screenshot Options</string>
+
+    <!-- Secrets -->
+    <string name="field_password">Password</string>
+    <string name="password_saved">Saved</string>
+    <string name="password_address_changed">Changing the address forgets the saved password.</string>
+    <string name="forget_password">Forget Password</string>
+    <string name="field_require_unlock">Require Screen Lock</string>
+    <string name="require_unlock_body">Ask for your fingerprint, face or screen lock before the saved password is used.</string>
+    <string name="require_unlock_unavailable">Set a screen lock on this device to use this.</string>
+    <string name="confirm_to_save">Confirm it’s you to save the password</string>
 </resources>
