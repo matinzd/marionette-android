@@ -64,6 +64,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.hypot
 
 /** Where the session is. */
 sealed interface SessionStatus {
@@ -175,6 +176,10 @@ class SessionViewModel(
     private var backgroundJob: Job? = null
     private var reconnectAttempt = 0
     private var pendingRightClick: Job? = null
+
+    /** Where the waiting right click goes, fixed when the fingers lifted, and where they were. */
+    private var pendingRightClickAt: RemotePoint? = null
+    private var pendingRightClickView: ViewPoint? = null
     private var endedInBackground = false
     private var viewWidth = 0f
     private var viewHeight = 0f
@@ -648,6 +653,12 @@ class SessionViewModel(
     /** One step of a touch gesture, through the [PointerMapper]. */
     fun gesture(step: PointerMapper.() -> PointerMapper.Output) {
         if (mapper.viewport.remoteWidth == 0) return
+        // Another gesture: the two-finger tap before it was not the first of a double tap.
+        flushRightClick()
+        apply(step)
+    }
+
+    private fun apply(step: PointerMapper.() -> PointerMapper.Output) {
         val output = mapper.step()
         publishViewport()
         if (!_uiState.value.acceptsInput) return
@@ -656,24 +667,42 @@ class SessionViewModel(
     }
 
     /**
-     * A two-finger tap. Its right click waits [DOUBLE_TAP_MS] for a second tap, which instead
-     * zooms in on the fingers or back out (a one-finger double tap stays a double click).
+     * A two-finger tap. Its right click waits [DOUBLE_TAP_MS] for a second tap within
+     * [doubleTapSlop] view pixels, which instead zooms in on the fingers or back out (a one-finger
+     * double tap stays a double click). The click goes where the fingers were when they lifted.
      */
-    fun twoFingerTap(at: ViewPoint) {
-        val waiting = pendingRightClick
-        if (waiting != null && waiting.isActive) {
-            waiting.cancel()
-            pendingRightClick = null
-            if (mapper.viewport.remoteWidth == 0) return
+    fun twoFingerTap(at: ViewPoint, doubleTapSlop: Float) {
+        if (mapper.viewport.remoteWidth == 0) return
+        val previous = pendingRightClickView
+        if (pendingRightClick?.isActive == true && previous != null &&
+            hypot(at.x - previous.x, at.y - previous.y) <= doubleTapSlop
+        ) {
+            dropRightClick()
             mapper.viewport = mapper.viewport.toggledZoom(at)
             publishViewport()
             return
         }
+        flushRightClick()
+        pendingRightClickAt = mapper.target(at)
+        pendingRightClickView = at
         pendingRightClick = viewModelScope.launch {
             delay(DOUBLE_TAP_MS)
-            pendingRightClick = null
-            gesture { twoFingerTap(at) }
+            flushRightClick()
         }
+    }
+
+    /** Sends a waiting right click now. */
+    private fun flushRightClick() {
+        val point = pendingRightClickAt ?: return
+        dropRightClick()
+        apply { rightClick(point) }
+    }
+
+    private fun dropRightClick() {
+        pendingRightClick?.cancel()
+        pendingRightClick = null
+        pendingRightClickAt = null
+        pendingRightClickView = null
     }
 
     /** A fling can move the picture: touch mode, and the picture is bigger than the view. */
@@ -691,6 +720,7 @@ class SessionViewModel(
 
     /** A pinch: local zoom only, allowed in view-only sessions too. */
     fun zoom(factor: Float, focus: ViewPoint, pan: ViewPoint) {
+        flushRightClick()
         mapper.zoom(factor, focus, pan)
         publishViewport()
     }
@@ -708,6 +738,7 @@ class SessionViewModel(
 
     /** Fit, fill or actual size, kept for the next session. */
     fun setZoomMode(mode: ZoomMode) {
+        flushRightClick()
         mapper.viewport = mapper.viewport.withMode(mode)
         publishViewport()
         viewModelScope.launch { choices.setZoomMode(mode) }
@@ -737,6 +768,7 @@ class SessionViewModel(
     }
 
     fun setInputMode(mode: InputMode) {
+        flushRightClick()
         send(mapper.cancel().events)
         mapper.mode = mode
         _uiState.update { it.copy(inputMode = mode) }
@@ -855,6 +887,7 @@ class SessionViewModel(
 
     /** Lets go of every latched modifier and held button, so nothing stays down on the server. */
     private fun releaseHeldInput() {
+        dropRightClick()
         val change = _uiState.value.modifiers.releaseAll(style)
         _uiState.update { it.copy(modifiers = change.latch) }
         send(change.events + mapper.cancel().events)

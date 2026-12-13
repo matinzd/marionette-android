@@ -130,20 +130,20 @@ class DemoSessionTest {
 
         // A double tap: no click reaches the computer, and the view zooms in on the fingers.
         val before = viewModel.frame.value
-        viewModel.twoFingerTap(at)
-        viewModel.twoFingerTap(at)
+        viewModel.twoFingerTap(at, doubleTapSlop = 100f)
+        viewModel.twoFingerTap(at, doubleTapSlop = 100f)
         advanceTimeBy(SessionViewModel.DOUBLE_TAP_MS * 2)
         assertSame(before, viewModel.frame.value)
         val zoomed = viewModel.display.value.viewport!!
         assertEquals(Viewport.TAP_ZOOM, zoomed.zoom)
         assertEquals(RemotePoint(320, 200), zoomed.toRemote(at))
         // A second double tap goes back to fit.
-        viewModel.twoFingerTap(at)
-        viewModel.twoFingerTap(at)
+        viewModel.twoFingerTap(at, doubleTapSlop = 100f)
+        viewModel.twoFingerTap(at, doubleTapSlop = 100f)
         assertEquals(1f, viewModel.display.value.viewport!!.zoom)
 
         // One tap: the right click goes after the wait, not before.
-        viewModel.twoFingerTap(at)
+        viewModel.twoFingerTap(at, doubleTapSlop = 100f)
         advanceTimeBy(SessionViewModel.DOUBLE_TAP_MS - 1)
         assertSame(before, viewModel.frame.value)
         advanceTimeBy(2)

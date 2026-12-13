@@ -27,6 +27,8 @@ class TouchGestures(
     private val slop: Float,
     private val minFling: Float,
     private val maxFling: Float,
+    /** How close a second two-finger tap must land to make a double tap. */
+    private val doubleTapSlop: Float,
     private val onLongPress: () -> Unit,
 ) {
     private var phase = GesturePhase.PENDING
@@ -84,7 +86,7 @@ class TouchGestures(
                     }
                 }
                 GesturePhase.TWO_PENDING ->
-                    if (time - twoStartTime < TWO_FINGER_TAP_MS) viewModel.twoFingerTap(twoLast.view())
+                    if (time - twoStartTime < TWO_FINGER_TAP_MS) viewModel.twoFingerTap(twoLast.view(), doubleTapSlop)
                 GesturePhase.SCROLLING -> viewModel.gesture { scrollEnded(); PointerMapper.Output(emptyList()) }
                 GesturePhase.ZOOMING -> viewModel.zoomEnded()
             }

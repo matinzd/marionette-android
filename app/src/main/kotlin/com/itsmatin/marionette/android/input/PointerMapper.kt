@@ -52,7 +52,9 @@ class PointerMapper(var viewport: Viewport) {
 
     fun tap(at: ViewPoint): Output = click(target(at), PointerButtons.LEFT)
 
-    fun twoFingerTap(at: ViewPoint): Output = click(target(at), PointerButtons.RIGHT)
+    fun twoFingerTap(at: ViewPoint): Output = rightClick(target(at))
+
+    fun rightClick(point: RemotePoint): Output = click(point, PointerButtons.RIGHT)
 
     /** A finger rested without moving. Nothing is pressed yet: lifting it right-clicks, moving it drags. */
     fun longPress(at: ViewPoint): Output {
@@ -151,7 +153,8 @@ class PointerMapper(var viewport: Viewport) {
         return Output(listOf(RemoteInput.Pointer(pointer.x, pointer.y, 0)))
     }
 
-    private fun target(at: ViewPoint): RemotePoint = if (mode == InputMode.TOUCH) viewport.toRemote(at) else pointer
+    /** The framebuffer pixel a touch at [at] is for: under the finger, or the trackpad pointer. */
+    fun target(at: ViewPoint): RemotePoint = if (mode == InputMode.TOUCH) viewport.toRemote(at) else pointer
 
     private fun click(point: RemotePoint, button: Int): Output = Output(
         listOf(move(point), RemoteInput.Pointer(point.x, point.y, button), RemoteInput.Pointer(point.x, point.y, 0)),

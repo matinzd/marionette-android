@@ -4,6 +4,7 @@ import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.geometry.Offset
 import com.itsmatin.marionette.android.data.inMemoryDatabase
 import com.itsmatin.marionette.android.data.testRepository
+import com.itsmatin.marionette.android.input.RemotePoint
 import com.itsmatin.marionette.android.input.ViewPoint
 import com.itsmatin.marionette.android.ui.MainDispatcherRule
 import com.itsmatin.marionette.android.vnc.PointerButtons
@@ -51,7 +52,7 @@ class TouchGesturesTest {
     private val slop = 20f
 
     private fun gestures(viewModel: SessionViewModel, onLongPress: () -> Unit = {}) =
-        TouchGestures(viewModel, slop, minFling = 50f, maxFling = 8000f, onLongPress = onLongPress)
+        TouchGestures(viewModel, slop, minFling = 50f, maxFling = 8000f, doubleTapSlop = 100f, onLongPress = onLongPress)
 
     /** Finding #1: the first frame of a fling has not moved yet, and must not count as the edge. */
     @Test
@@ -115,5 +116,63 @@ class TouchGesturesTest {
         assertEquals(0, remote.pointer.last().buttons)
         assertTrue(remote.pointer.none { it.buttons == PointerButtons.RIGHT })
         viewModel.disconnect()
+    }
+
+    private fun RecordingRemote.rightClicks() = pointer.filter { it.buttons == PointerButtons.RIGHT }
+
+    /** Finding #3: a pinch right after a two-finger tap does not move its right click. */
+    @Test
+    fun aRightClickStaysWhereTheFingersWereWhenTheViewMoves() = runTest {
+        val remote = RecordingRemote()
+        val viewModel = connectedSession(repository, folder.root, remote)
+        viewModel.twoFingerTap(ViewPoint(200f, 200f), doubleTapSlop = 100f)
+        viewModel.zoom(2f, ViewPoint(640f, 400f), ViewPoint(0f, 0f))
+        advanceTimeBy(SessionViewModel.DOUBLE_TAP_MS * 2)
+        assertEquals(listOf(RemotePoint(200, 200)), remote.rightClicks().map { RemotePoint(it.x, it.y) })
+        viewModel.disconnect()
+    }
+
+    /** Finding #3: a drag right after a two-finger tap gets the right click first, and keeps its button. */
+    @Test
+    fun aGestureAfterATwoFingerTapSendsTheRightClickFirst() = runTest {
+        val remote = RecordingRemote()
+        val viewModel = connectedSession(repository, folder.root, remote)
+        viewModel.twoFingerTap(ViewPoint(200f, 200f), doubleTapSlop = 100f)
+        gestures(viewModel).apply {
+            down(Touch(0, Offset(600f, 400f), true), 0)
+            longPress()
+            event(listOf(Touch(0, Offset(700f, 400f), true)), 600)
+        }
+        val rightAt = remote.pointer.indexOfFirst { it.buttons == PointerButtons.RIGHT }
+        val leftAt = remote.pointer.indexOfFirst { it.buttons == PointerButtons.LEFT }
+        assertTrue("right click at $rightAt, drag at $leftAt", rightAt in 0 until leftAt)
+        advanceTimeBy(SessionViewModel.DOUBLE_TAP_MS * 2)
+        assertEquals(1, remote.rightClicks().size)
+        assertEquals("the drag still holds its button", PointerButtons.LEFT, remote.pointer.last().buttons)
+        viewModel.disconnect()
+    }
+
+    /** Finding #3: two-finger taps far apart are two right clicks, not a zoom. */
+    @Test
+    fun twoFingerTapsFarApartAreTwoRightClicks() = runTest {
+        val remote = RecordingRemote()
+        val viewModel = connectedSession(repository, folder.root, remote)
+        viewModel.twoFingerTap(ViewPoint(100f, 100f), doubleTapSlop = 100f)
+        viewModel.twoFingerTap(ViewPoint(1000f, 700f), doubleTapSlop = 100f)
+        advanceTimeBy(SessionViewModel.DOUBLE_TAP_MS * 2)
+        assertEquals(2, remote.rightClicks().size)
+        assertEquals(1f, viewModel.display.value.viewport!!.zoom)
+        viewModel.disconnect()
+    }
+
+    /** Finding #3: a right click still waiting when the session closes is not sent. */
+    @Test
+    fun aWaitingRightClickGoesWithTheSession() = runTest {
+        val remote = RecordingRemote()
+        val viewModel = connectedSession(repository, folder.root, remote)
+        viewModel.twoFingerTap(ViewPoint(200f, 200f), doubleTapSlop = 100f)
+        viewModel.disconnect()
+        advanceTimeBy(SessionViewModel.DOUBLE_TAP_MS * 2)
+        assertTrue(remote.rightClicks().isEmpty())
     }
 }

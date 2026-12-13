@@ -84,6 +84,8 @@ fun Modifier.remoteGestures(viewModel: SessionViewModel, onLongPress: () -> Unit
                 viewConfiguration.touchSlop,
                 viewConfiguration.minimumFlingVelocity,
                 viewConfiguration.maximumFlingVelocity,
+                // Android's double-tap slop.
+                100.dp.toPx(),
                 onLongPress,
             )
             gesture.down(Touch(first.id.value, first.position, true), first.uptimeMillis)
