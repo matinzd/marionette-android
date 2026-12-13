@@ -102,7 +102,13 @@ fun LibraryScreen(
     // Discovery needs local network access on Android 17. It is asked for here, where the person
     // looks for computers, as the iOS app does.
     val localNetwork = rememberLocalNetworkPermission()
-    LaunchedEffect(Unit) { if (!localNetwork.isGranted) localNetwork.request() }
+    // Asked once when the library first opens, not each time it comes back into view: after a
+    // "Don't allow", the card's Allow Access button asks again when the person wants it.
+    var askedOnOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!askedOnOpen && !localNetwork.isGranted) localNetwork.request()
+        askedOnOpen = true
+    }
     LifecycleStartEffect(localNetwork.isGranted, localNetwork.wasAsked) {
         when {
             localNetwork.isGranted -> viewModel.startDiscovery()
