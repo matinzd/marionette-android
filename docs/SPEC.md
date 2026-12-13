@@ -237,8 +237,12 @@ Key facts for the port:
 
 ## 7. Proposed Android architecture
 
-- Kotlin 2.x, Jetpack Compose, Material 3, single activity, Navigation Compose.
-- `minSdk 29` (Android 10; clipboard and Keystore behaviour are stable there), `targetSdk` latest.
+- Kotlin 2.x, Jetpack Compose, Material 3, single activity, Navigation 3 (`androidx.navigation3`,
+  the Compose navigation library that the `android create` template uses).
+- `minSdk 33` (Android 13; decided, see Open question 11), `targetSdk` latest.
+- Application id and namespace: `com.itsmatin.marionette.android`.
+- Plain VNC (F7) uses LibVNCClient, built from source with the NDK and called over JNI
+  (`app/src/main/cpp`). The app is therefore GPL-3.0 (see Open question 1).
 - One Gradle module `app`, and one pure-Kotlin JVM module `protocol` (RFB/ARD messages, crypto,
   decoders, no Android imports) so protocol code runs in fast JVM unit tests with the reference
   fixtures. Nothing more until it is needed.
@@ -259,7 +263,8 @@ Key facts for the port:
   - Crypto: platform `javax.crypto` / `java.math.BigInteger` cover SRP, PBKDF2-HMAC-SHA512, AES-ECB/CBC,
     SHA-1/256/512, MD5, DH. DES for VNC auth needs bit-reversed key bytes (also in JCA).
   - zlib: `java.util.zip.Inflater` (keep one inflater per stream; Apple's streams are never finished).
-- Theme: Material 3 with dynamic colour off by default, seed from the original accent colour
+- Theme: Material 3 with dynamic colour off by default. Until Open question 2 is answered, the app
+  uses its own colours and icon. If the original accent is allowed: seed from the original accent colour
   (light: Display P3 0.752, 0.178, 0.228, about `#C02D3A` in sRGB; dark: P3 1.0, 0.45, 0.37, about
   `#FF735E`; convert exactly when making the theme). App name and icon: see Open questions.
 - English only (every string catalog in the original has English and no other language).
@@ -318,14 +323,18 @@ The first Full-quality frame of a 2048 × 1536 screen was 5.8 MB compressed.
 
 ## 9. Open questions
 
-1. **Licence.** The original is GPL-3.0-or-later as a whole only because it links LibVNCClient; every
+1. **Licence.** *Resolved: LibVNCClient over NDK/JNI, so the app is GPL-3.0 (`LICENSE`).*
+   The original is GPL-3.0-or-later as a whole only because it links LibVNCClient; every
    package except `SwiftVNCClient` is Apache-2.0. If we write plain VNC in Kotlin, the Android app can
    be Apache-2.0; if we use LibVNCClient over JNI, it must be GPL. Which do we want? Porting the
    Apache-2.0 Swift code to Kotlin keeps its copyright notices either way.
-2. **Name, icon and colours.** May we use the name "Marionette", the icon (`App/Marionette/Resources/AppIcon.icon`,
+2. **Name, icon and colours.** *Partly resolved: this is a separate project with the package id
+   `com.itsmatin.marionette.android`. Name, icon and colours are still open; the app uses its own
+   icon and colours meanwhile.* May we use the name "Marionette", the icon (`App/Marionette/Resources/AppIcon.icon`,
    `Docs/images/icon.png`) and the accent colour? Is this an official port by Turing Software or a
    separate project that needs its own name and package id (the original id is `llc.turing.Marionette`)?
-3. **Is plain VNC enough for a Mac in v1?** A Mac's logins other than SRP do not authenticate the
+3. **Is plain VNC enough for a Mac in v1?** *Resolved: no. Apple SRP login and the encrypted
+   session (Standard mode) are in v1, as section 8 says.* A Mac's logins other than SRP do not authenticate the
    Mac: DH (30) and VNC password (2, only when turned on). We did not check which logins a Mac
    offers to a client that answers `003.008`. This spec puts Apple Standard mode
    with SRP in v1 for that reason. Confirm, or accept a smaller v1 that is VNC-only with a "Not
@@ -346,6 +355,6 @@ The first Full-quality frame of a 2048 × 1536 screen was 5.8 MB compressed.
    SDK for mDNS and LAN connections, and the right text for the "Local Network Access Is Off" state.
 10. **Adaptive quality in v1?** Without the `0x3f3` decoder, v1 is slow over Wi-Fi with weak signal
     and over the internet. Is that acceptable, or should Adaptive move into v1?
-11. **Minimum Android version.** `minSdk 29` is proposed. Is a lower minimum needed?
+11. **Minimum Android version.** *Resolved: `minSdk 33` (Android 13).* `minSdk 29` was proposed.
 12. **Hardware for testing.** The reference was verified against macOS 15.6, 26 and 27 Macs and
     Linux VNC servers (`Docs/test-machines.md`). Which Macs and Android devices will we test on?
