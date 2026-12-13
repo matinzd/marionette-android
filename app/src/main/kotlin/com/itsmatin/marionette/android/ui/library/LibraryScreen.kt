@@ -1,6 +1,7 @@
 package com.itsmatin.marionette.android.ui.library
 
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.BitmapFactory
 import android.text.format.DateUtils
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -403,12 +404,17 @@ private fun DiscoveredCard(computer: DiscoveredComputer, onConnect: () -> Unit, 
 
 @Composable
 private fun lastConnectedText(lastConnected: Long?): String =
-    lastConnected?.let {
-        stringResource(
-            R.string.connected_ago,
-            DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
-        )
-    } ?: stringResource(R.string.never_connected)
+    lastConnectedText(LocalContext.current.resources, lastConnected, System.currentTimeMillis())
+
+/** "Connected 5 minutes ago". Under a minute, DateUtils would say "0 minutes ago". */
+internal fun lastConnectedText(resources: Resources, lastConnected: Long?, now: Long): String = when {
+    lastConnected == null -> resources.getString(R.string.never_connected)
+    now - lastConnected < DateUtils.MINUTE_IN_MILLIS -> resources.getString(R.string.connected_just_now)
+    else -> resources.getString(
+        R.string.connected_ago,
+        DateUtils.getRelativeTimeSpanString(lastConnected, now, DateUtils.MINUTE_IN_MILLIS),
+    )
+}
 
 @Preview(showBackground = true)
 @Preview(name = "Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
