@@ -25,7 +25,7 @@ What works today:
   Kotlin on `javax.crypto`, with no native crypto library.
 - **Plain VNC** to any other server (for example TigerVNC or a Linux desktop), through LibVNCClient
   built with the NDK. Security types None and VNC Authentication. Encodings CopyRect, ZRLE, Zlib,
-  Hextile and Raw.
+  Hextile and Raw, and pointer shapes (RichCursor and XCursor).
 - **Connection ladder with strict security rules.** The app tries the Mac protocol first and steps
   down to plain VNC only when that is safe:
   - A server whose first words say "not a Mac" goes to plain VNC.
@@ -39,7 +39,12 @@ What works today:
 - **Input.** Touch mode (the finger is the pointer) and Trackpad mode (relative pointer, with a
   speed setting). Tap to click, double tap for a double click, long press for a right click or a
   drag (with a short vibration), two-finger tap for a right click, two-finger scroll with natural
-  scrolling. A one-time card explains the gestures.
+  scrolling. A one-time card explains the gestures. In trackpad mode, when the server sends no
+  pointer shape and does not draw its own pointer, a black and white arrow marks the pointer.
+- **Loupe and edge auto-pan.** In touch mode, a long press shows a round loupe above the finger with
+  the picture under it at twice its scale and a cross on the pixel a click goes to. When a held
+  drag comes within 44dp of an edge of a zoomed picture, the picture moves (up to 900dp a second)
+  so the drag can go past what is in view.
 - **Keyboard.** The system keyboard with a key bar: latching ⌘ ⌥ ⌃ ⇧ (tap once for the next key,
   twice to lock), Esc, Tab and arrows. A hardware keyboard works without the soft keyboard. A
   shortcut menu sends common Mac shortcuts.
@@ -48,8 +53,17 @@ What works today:
   small chip shows the zoom level when you change it. The keyboard covers the picture and does not
   change its scale.
 - **Full screen and a movable control strip.** The system bars hide during a session. The control
-  strip docks next to the picture, not over it. Drag its grip to any edge, or pick the edge in
-  More > Controls Position. It folds to a small handle.
+  strip is a Material 3 floating toolbar that docks next to the picture, not over it. Drag its grip
+  to any edge, or pick the edge in More > Controls Position. It folds to a small handle. What does
+  not fit goes into More. When a Mac has more than one display, a display button on the strip shows
+  which one is in view and switches between them.
+- **Tablets and foldables.** On a window at least 840dp wide and 480dp high, the strip's buttons
+  get a short label. A fold or hinge that splits the window keeps the strip and its handle on one
+  half.
+- **Connection readout.** More > Connection shows screen updates a second and, on plain VNC, the
+  round trip (measured with a one-pixel request after 1 s of quiet). When nothing at all comes from
+  the computer for 6 s, a "Weak Connection" mark comes onto the strip and a dot onto the folded
+  handle. Nothing is measured in the background or in the demo.
 - **Clipboard.** Modes When You Paste (the default), Automatically and Off. On plain VNC sessions,
   text goes both ways. On Mac sessions, Paste types the text, because Apple's clipboard messages are
   not ported yet. "Automatically" sends copies only on encrypted sessions that carry a clipboard, so
@@ -60,7 +74,8 @@ What works today:
 - **Discovery** of `_rfb._tcp` services on the local network, in an "On This Network" section. Add a
   found computer with one tap. Handles the Android 17 local network permission.
 - **Library** of saved computers with a thumbnail of the last frame, "Connected 5 minutes ago",
-  Edit, Duplicate and Delete. The editor reads `user@host:port`, `vnc://` and `[IPv6]:port`.
+  Edit, Duplicate and Delete. A green dot on the thumbnail marks a saved computer that was found
+  on this network. The editor reads `user@host:port`, `vnc://` and `[IPv6]:port`.
 - **Recovery.** Errors with actions (Try Again, Edit Password, Help, Open Settings). Automatic reconnect
   (4 tries). A session ends cleanly after about 25 s in the background and reconnects when you
   return.
@@ -75,6 +90,7 @@ Not yet (planned for a later version, see [docs/SPEC.md](docs/SPEC.md), section 
 - File transfer and file drag and drop.
 - Apple's clipboard messages on Mac sessions, and the extended (UTF-8) VNC clipboard.
 - Mac trackpad gestures forwarded to the Mac, and scroll momentum.
+- The round trip on Mac sessions: Apple's protocol gives no way to measure it.
 - The on-screen Mac keyboard and trackpad deck, and mouse or stylus with pointer capture.
 - Two displays at once, external displays, curtain mode and HDR.
 - More than one session at a time.
@@ -105,7 +121,8 @@ Not yet (planned for a later version, see [docs/SPEC.md](docs/SPEC.md), section 
 
 You need:
 
-- JDK 17 or later (the Kotlin toolchain is 17).
+- JDK 17 or later (the Kotlin toolchain is 17). The Gradle wrapper (Gradle 9.3.1) gets the rest:
+  Android Gradle plugin 9.1.1, Kotlin 2.3.20 and the Compose BOM 2026.12.00 (Material 3 1.5.0).
 - Android SDK with platform 37.
 - NDK `28.2.13676358` and CMake `3.22.1` (install both with the SDK manager).
 
