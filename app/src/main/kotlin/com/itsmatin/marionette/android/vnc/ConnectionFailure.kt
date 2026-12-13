@@ -10,7 +10,20 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 /** Something the person can do about a failure. The session screen turns these into buttons. */
-enum class RecoveryAction { RETRY, EDIT_CREDENTIALS, EDIT_CONNECTION, CONNECT_WITHOUT_VERIFYING }
+enum class RecoveryAction(val helpTopic: HelpTopic? = null) {
+    RETRY,
+    EDIT_CREDENTIALS,
+    EDIT_CONNECTION,
+    CONNECT_WITHOUT_VERIFYING,
+
+    /** Open this app's page in the system settings, where its permissions are granted. */
+    OPEN_SETTINGS,
+    SHOW_SCREEN_SHARING_HELP(HelpTopic.ENABLE_SCREEN_SHARING),
+    SHOW_LOCAL_NETWORK_HELP(HelpTopic.LOCAL_NETWORK),
+}
+
+/** Short instructions for something done on the computer or in this device's settings. */
+enum class HelpTopic { ENABLE_SCREEN_SHARING, LOCAL_NETWORK }
 
 /** Why a connection attempt did not produce a session. */
 sealed interface ConnectionFailure {
@@ -56,10 +69,10 @@ sealed interface ConnectionFailure {
 
     val recoveryActions: List<RecoveryAction>
         get() = when (this) {
-            is Unreachable -> listOf(RecoveryAction.RETRY, RecoveryAction.EDIT_CONNECTION)
+            is Unreachable -> listOf(RecoveryAction.RETRY, RecoveryAction.EDIT_CONNECTION, RecoveryAction.SHOW_SCREEN_SHARING_HELP)
             TimedOut -> listOf(RecoveryAction.RETRY, RecoveryAction.EDIT_CONNECTION)
             is AuthenticationFailed -> listOf(RecoveryAction.EDIT_CREDENTIALS, RecoveryAction.RETRY)
-            is PermissionDenied -> listOf(RecoveryAction.EDIT_CREDENTIALS, RecoveryAction.RETRY)
+            is PermissionDenied -> listOf(RecoveryAction.EDIT_CREDENTIALS, RecoveryAction.RETRY, RecoveryAction.SHOW_SCREEN_SHARING_HELP)
             is UnsupportedServer, is OtherProtocol -> listOf(RecoveryAction.EDIT_CONNECTION)
             is Busy -> listOf(RecoveryAction.RETRY)
             is ProtocolViolation -> listOf(RecoveryAction.RETRY)

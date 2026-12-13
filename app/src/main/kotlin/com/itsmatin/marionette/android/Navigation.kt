@@ -9,6 +9,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.itsmatin.marionette.android.ui.LocalNetwork
 import com.itsmatin.marionette.android.ui.editor.EditorScreen
 import com.itsmatin.marionette.android.ui.editor.EditorViewModel
 import com.itsmatin.marionette.android.ui.library.LibraryScreen
@@ -60,6 +61,7 @@ fun MainNavigation() {
                             context.getSystemService(ClipboardManager::class.java),
                             key.computerId,
                             loadPreferences = preferences::current,
+                            localNetworkAllowed = { LocalNetwork.isGranted(context) },
                         )
                     },
                     onClose = { backStack.removeLastOrNull() },

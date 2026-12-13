@@ -198,4 +198,21 @@
     <string name="version">Version</string>
     <string name="licences">Licences</string>
     <string name="licence_statement">Marionette is free software under the GNU General Public License, version 3 or later. It comes with no warranty.</string>
+
+    <!-- Help -->
+    <string name="done">Done</string>
+    <string name="help">Help</string>
+    <string name="help_step">Step %1$d: %2$s</string>
+    <string name="help_screen_sharing_title">How to Turn On Screen Sharing</string>
+    <string name="help_screen_sharing_1">On the Mac, open System Settings and choose General, then Sharing.</string>
+    <string name="help_screen_sharing_2">Turn on Screen Sharing.</string>
+    <string name="help_screen_sharing_3">Select the info button next to it to choose who may connect.</string>
+    <string name="help_screen_sharing_4">Use the Mac’s name or address shown there when you add it in Marionette.</string>
+    <string name="help_local_network_title">About Local Network Access</string>
+    <string name="help_local_network_1">Marionette needs local network access to find computers near you and to connect to them.</string>
+    <string name="help_local_network_2">Open Settings, then Apps, then Marionette, then Permissions.</string>
+    <string name="help_local_network_3">Choose Nearby devices and select Allow.</string>
+    <string name="open_settings">Open Settings</string>
+    <string name="local_network_off_title">Local Network Access Is Off</string>
+    <string name="local_network_off">Marionette needs it to find computers near you and to connect to them.</string>
 </resources>

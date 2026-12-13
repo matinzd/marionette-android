@@ -59,7 +59,8 @@ sealed interface SessionStatus {
     data object Connecting : SessionStatus
     data class Reconnecting(val attempt: Int, val of: Int) : SessionStatus
     data object Connected : SessionStatus
-    data class Failed(val failure: ConnectionFailure) : SessionStatus
+    /** [localNetworkBlocked]: the network could not be reached while this app may not use the local network. */
+    data class Failed(val failure: ConnectionFailure, val localNetworkBlocked: Boolean = false) : SessionStatus
     data class Ended(val reason: DisconnectReason) : SessionStatus
     data object Missing : SessionStatus
 }
@@ -107,6 +108,8 @@ class SessionViewModel(
     private val computerId: String,
     /** The settings screen's choices, read once when the session opens. */
     private val loadPreferences: suspend () -> AppPreferences = { AppPreferences() },
+    /** Android 17's local network permission; asked only to explain a failure. */
+    private val localNetworkAllowed: () -> Boolean = { true },
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SessionUiState())
     val uiState: StateFlow<SessionUiState> = _uiState.asStateFlow()
@@ -386,7 +389,10 @@ class SessionViewModel(
             return
         }
         reconnectAttempt = 0
-        _uiState.update { it.copy(status = SessionStatus.Failed(failure)) }
+        // The address may be on the internet, so the attempt went ahead; it failed the way a
+        // blocked local network fails, so that is the likely cause.
+        val blocked = lostAgain && !localNetworkAllowed()
+        _uiState.update { it.copy(status = SessionStatus.Failed(failure, localNetworkBlocked = blocked)) }
     }
 
     private fun ended(reason: DisconnectReason) {

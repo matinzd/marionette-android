@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,6 +68,10 @@ import com.itsmatin.marionette.android.ard.DisplayLayout
 import com.itsmatin.marionette.android.input.InputMode
 import com.itsmatin.marionette.android.input.Shortcut
 import com.itsmatin.marionette.android.ui.DeviceUnlock
+import com.itsmatin.marionette.android.ui.HelpSheet
+import com.itsmatin.marionette.android.ui.LocalNetwork
+import com.itsmatin.marionette.android.ui.rememberLocalNetworkPermission
+import com.itsmatin.marionette.android.vnc.HelpTopic
 import com.itsmatin.marionette.android.vnc.ConnectionFailure
 import com.itsmatin.marionette.android.vnc.DisconnectReason
 import com.itsmatin.marionette.android.vnc.RecoveryAction
@@ -87,6 +92,12 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onForeground() }
 
     val context = LocalContext.current
+    var helpTopic by rememberSaveable { mutableStateOf<HelpTopic?>(null) }
+    // Asked once on the way in if still open: without it a computer at home cannot be reached.
+    val localNetwork = rememberLocalNetworkPermission { granted ->
+        if (granted && viewModel.uiState.value.status is SessionStatus.Failed) viewModel.retry()
+    }
+    LaunchedEffect(Unit) { if (!localNetwork.isGranted) localNetwork.request() }
     val unlockTitle = stringResource(R.string.unlock_title)
     LaunchedEffect(state.needsUnlock) {
         if (state.needsUnlock) DeviceUnlock.request(context, unlockTitle, viewModel::unlocked)
@@ -149,11 +160,17 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                         ConnectingCard(state.computer?.displayName.orEmpty(), state.waitingFor, onCancel = close)
                     }
                     is SessionStatus.Failed -> FailureCard(
-                        title = failureTitle(status.failure),
-                        message = failureMessage(status.failure, state.computer?.config?.host.orEmpty()),
-                        actions = status.failure.recoveryActions,
+                        title = if (status.localNetworkBlocked) stringResource(R.string.local_network_off_title) else failureTitle(status.failure),
+                        message = if (status.localNetworkBlocked) {
+                            stringResource(R.string.local_network_off)
+                        } else {
+                            failureMessage(status.failure, state.computer?.config?.host.orEmpty())
+                        },
+                        actions = if (status.localNetworkBlocked) LOCAL_NETWORK_ACTIONS else status.failure.recoveryActions,
                         onAction = { action ->
                             when (action) {
+                                RecoveryAction.OPEN_SETTINGS -> LocalNetwork.openAppSettings(context)
+                                RecoveryAction.SHOW_SCREEN_SHARING_HELP, RecoveryAction.SHOW_LOCAL_NETWORK_HELP -> helpTopic = action.helpTopic
                                 RecoveryAction.RETRY -> viewModel.retry()
                                 RecoveryAction.EDIT_CONNECTION, RecoveryAction.EDIT_CREDENTIALS -> {
                                     viewModel.disconnect()
@@ -225,11 +242,14 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                 onCancel = viewModel::cancelCredentials,
             )
         }
+        helpTopic?.let { HelpSheet(it, onDismiss = { helpTopic = null }) }
         state.sessionChoice?.let { request ->
             SessionChoiceDialog(request, onChoose = viewModel::chooseSession, onCancel = close)
         }
     }
 }
+
+private val LOCAL_NETWORK_ACTIONS = listOf(RecoveryAction.RETRY, RecoveryAction.OPEN_SETTINGS, RecoveryAction.SHOW_LOCAL_NETWORK_HELP)
 
 @Composable
 private fun StatusBanner(state: SessionUiState, onDismiss: () -> Unit) {
@@ -301,7 +321,12 @@ private fun FailureCard(
     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, style = MaterialTheme.typography.titleLarge)
         if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodyMedium)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+        // Wraps: a failure can offer four ways forward, more than a phone's width holds.
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
             actions.forEachIndexed { index, action ->
                 val label = when (action) {
@@ -309,11 +334,13 @@ private fun FailureCard(
                     RecoveryAction.EDIT_CONNECTION -> stringResource(R.string.edit_connection)
                     RecoveryAction.EDIT_CREDENTIALS -> stringResource(R.string.edit_credentials)
                     RecoveryAction.CONNECT_WITHOUT_VERIFYING -> stringResource(R.string.connect_anyway)
+                    RecoveryAction.OPEN_SETTINGS -> stringResource(R.string.open_settings)
+                    RecoveryAction.SHOW_SCREEN_SHARING_HELP, RecoveryAction.SHOW_LOCAL_NETWORK_HELP -> stringResource(R.string.help)
                 }
-                if (index == 0) {
-                    Button(onClick = { onAction(action) }) { Text(label) }
-                } else {
-                    OutlinedButton(onClick = { onAction(action) }) { Text(label) }
+                when {
+                    index == 0 -> Button(onClick = { onAction(action) }) { Text(label) }
+                    action.helpTopic != null -> TextButton(onClick = { onAction(action) }) { Text(label) }
+                    else -> OutlinedButton(onClick = { onAction(action) }) { Text(label) }
                 }
             }
         }

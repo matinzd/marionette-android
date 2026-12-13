@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
@@ -49,7 +50,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itsmatin.marionette.android.R
 import com.itsmatin.marionette.android.data.Computer
 import com.itsmatin.marionette.android.data.ComputerConfig
+import com.itsmatin.marionette.android.ui.HelpSheet
 import com.itsmatin.marionette.android.ui.theme.MarionetteTheme
+import com.itsmatin.marionette.android.vnc.HelpTopic
 
 @Composable
 fun LibraryScreen(
@@ -83,6 +86,7 @@ internal fun LibraryScreen(
     onSettings: () -> Unit = {},
 ) {
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    var helpTopic by rememberSaveable { mutableStateOf<HelpTopic?>(null) }
 
     Scaffold(
         topBar = {
@@ -91,6 +95,9 @@ internal fun LibraryScreen(
                 actions = {
                     IconButton(onClick = onAdd) {
                         Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_computer))
+                    }
+                    IconButton(onClick = { helpTopic = HelpTopic.ENABLE_SCREEN_SHARING }) {
+                        Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = stringResource(R.string.help_screen_sharing_title))
                     }
                     IconButton(onClick = onSettings) {
                         Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
@@ -102,7 +109,11 @@ internal fun LibraryScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 state.isLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                state.computers.isEmpty() -> EmptyLibrary(onAdd, Modifier.align(Alignment.Center))
+                state.computers.isEmpty() -> EmptyLibrary(
+                    onAdd = onAdd,
+                    onHelp = { helpTopic = HelpTopic.ENABLE_SCREEN_SHARING },
+                    modifier = Modifier.align(Alignment.Center),
+                )
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 280.dp),
                     contentPadding = PaddingValues(16.dp),
@@ -123,6 +134,8 @@ internal fun LibraryScreen(
         }
     }
 
+    helpTopic?.let { HelpSheet(it, onDismiss = { helpTopic = null }) }
+
     pendingDelete?.let { id ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
@@ -138,7 +151,7 @@ internal fun LibraryScreen(
 }
 
 @Composable
-private fun EmptyLibrary(onAdd: () -> Unit, modifier: Modifier = Modifier) {
+private fun EmptyLibrary(onAdd: () -> Unit, onHelp: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -152,6 +165,7 @@ private fun EmptyLibrary(onAdd: () -> Unit, modifier: Modifier = Modifier) {
             textAlign = TextAlign.Center,
         )
         Button(onClick = onAdd) { Text(stringResource(R.string.add_computer)) }
+        TextButton(onClick = onHelp) { Text(stringResource(R.string.help_screen_sharing_title)) }
     }
 }
 

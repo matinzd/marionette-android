@@ -46,6 +46,11 @@ class ConnectionFailureTest {
         assertEquals(listOf(RecoveryAction.RETRY, RecoveryAction.EDIT_CONNECTION), ConnectionFailure.TimedOut.recoveryActions)
         assertEquals(listOf(RecoveryAction.EDIT_CONNECTION), ConnectionFailure.UnsupportedServer(null).recoveryActions)
         assertTrue(ConnectionFailure.Cancelled.recoveryActions.isEmpty())
+        assertEquals(
+            listOf(RecoveryAction.RETRY, RecoveryAction.EDIT_CONNECTION, RecoveryAction.SHOW_SCREEN_SHARING_HELP),
+            ConnectionFailure.Unreachable("studio.local", null).recoveryActions,
+        )
+        assertEquals(HelpTopic.LOCAL_NETWORK, RecoveryAction.SHOW_LOCAL_NETWORK_HELP.helpTopic)
     }
 
     @Test
