@@ -3,9 +3,9 @@ package com.itsmatin.marionette.android.ui.library
 import com.itsmatin.marionette.android.data.Computer
 import com.itsmatin.marionette.android.data.ComputerConfig
 import com.itsmatin.marionette.android.data.ThumbnailStore
-import com.itsmatin.marionette.android.discovery.DiscoveredComputer
 import com.itsmatin.marionette.android.data.inMemoryDatabase
 import com.itsmatin.marionette.android.data.testRepository
+import com.itsmatin.marionette.android.discovery.DiscoveredComputer
 import com.itsmatin.marionette.android.ui.MainDispatcherRule
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest

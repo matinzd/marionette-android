@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark before Compose draws, so a dark-theme launch does not flash white. -->
+    <style name="Theme.Marionette" parent="android:Theme.Material.NoActionBar" />
+</resources>

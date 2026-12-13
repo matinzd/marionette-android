@@ -1,9 +1,10 @@
 package com.itsmatin.marionette.android.ui.library
 
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.text.format.DateUtils
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -335,11 +336,21 @@ private fun ComputerCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    subtitle(computer, isOnline),
+                    lastConnectedText(computer.lastConnected),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                if (isOnline) {
+                    Text(
+                        stringResource(R.string.on_this_network_mark),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
@@ -385,17 +396,16 @@ private fun DiscoveredCard(computer: DiscoveredComputer, onConnect: () -> Unit, 
 }
 
 @Composable
-private fun subtitle(computer: Computer, isOnline: Boolean): String {
-    val connected = computer.lastConnected?.let {
+private fun lastConnectedText(lastConnected: Long?): String =
+    lastConnected?.let {
         stringResource(
             R.string.connected_ago,
             DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
         )
     } ?: stringResource(R.string.never_connected)
-    return if (isOnline) stringResource(R.string.subtitle_online, connected) else connected
-}
 
 @Preview(showBackground = true)
+@Preview(name = "Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun LibraryPreview() {
     MarionetteTheme {

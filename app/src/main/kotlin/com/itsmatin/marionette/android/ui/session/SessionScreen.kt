@@ -57,6 +57,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -71,9 +73,9 @@ import com.itsmatin.marionette.android.ui.DeviceUnlock
 import com.itsmatin.marionette.android.ui.HelpSheet
 import com.itsmatin.marionette.android.ui.LocalNetwork
 import com.itsmatin.marionette.android.ui.rememberLocalNetworkPermission
-import com.itsmatin.marionette.android.vnc.HelpTopic
 import com.itsmatin.marionette.android.vnc.ConnectionFailure
 import com.itsmatin.marionette.android.vnc.DisconnectReason
+import com.itsmatin.marionette.android.vnc.HelpTopic
 import com.itsmatin.marionette.android.vnc.RecoveryAction
 import kotlin.math.roundToInt
 
@@ -118,9 +120,12 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                     .asImageBitmap()
             }
         }
+        val screenLabel = stringResource(R.string.remote_screen, state.computer?.displayName.orEmpty())
         Box(
             Modifier
                 .fillMaxSize()
+                // TalkBack cannot read a picture of a desktop; it can at least say what it is.
+                .semantics { contentDescription = screenLabel }
                 .onSizeChanged { viewModel.layout(it.width.toFloat(), it.height.toFloat()) }
                 .remoteGestures(viewModel),
         ) {

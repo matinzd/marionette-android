@@ -39,6 +39,7 @@
     <string name="keep_editing">Keep Editing</string>
 
     <!-- Session -->
+    <string name="remote_screen">Screen of %1$s</string>
     <string name="disconnect">Disconnect</string>
     <string name="connecting_to">Connecting to %1$s…</string>
     <string name="reconnecting">Reconnecting… (try %1$d of %2$d)</string>
@@ -216,7 +217,7 @@
     <string name="local_network_allow">Allow Access</string>
     <string name="on_this_network">On This Network</string>
     <string name="add">Add</string>
-    <string name="subtitle_online">%1$s · On this network</string>
+    <string name="on_this_network_mark">On this network</string>
     <string name="open_settings">Open Settings</string>
     <string name="local_network_off_title">Local Network Access Is Off</string>
     <string name="local_network_off">Marionette needs it to find computers near you and to connect to them.</string>

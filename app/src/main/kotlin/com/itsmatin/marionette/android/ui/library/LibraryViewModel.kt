@@ -5,10 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.itsmatin.marionette.android.data.Computer
 import com.itsmatin.marionette.android.data.ComputerConfig
 import com.itsmatin.marionette.android.data.ComputerRepository
+import com.itsmatin.marionette.android.data.ThumbnailStore
 import com.itsmatin.marionette.android.discovery.DiscoveredComputer
 import com.itsmatin.marionette.android.discovery.Discovery
 import com.itsmatin.marionette.android.discovery.DiscoveryEvent
-import com.itsmatin.marionette.android.data.ThumbnailStore
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

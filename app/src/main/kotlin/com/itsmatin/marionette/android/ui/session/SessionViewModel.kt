@@ -2,8 +2,8 @@ package com.itsmatin.marionette.android.ui.session
 
 import android.content.ClipData
 import android.content.ClipDescription
-import android.graphics.Bitmap
 import android.content.ClipboardManager
+import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
