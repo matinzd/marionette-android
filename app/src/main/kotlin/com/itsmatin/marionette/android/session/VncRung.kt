@@ -70,8 +70,9 @@ class VncRemote(host: String, port: Int, password: ByteArray?) : RemoteConnectio
     val connected = CompletableDeferred<Result>()
     private var endHandler: ((DisconnectReason) -> Unit)? = null
     private var pendingEnd: DisconnectReason? = null
-    private var clipboardHandler: ((String) -> Unit)? = null
-    private var serverInfo: ServerInfo? = null
+    // Set on the main thread, read on the session thread.
+    @Volatile private var clipboardHandler: ((String) -> Unit)? = null
+    @Volatile private var serverInfo: ServerInfo? = null
 
     private val connection = VncConnection(
         host,
