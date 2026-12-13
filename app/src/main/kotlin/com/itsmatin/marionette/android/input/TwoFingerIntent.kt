@@ -16,13 +16,13 @@ enum class TwoFingerIntent {
      *
      * Real pinches drift, so a pinch is a change of spread that is large compared with the travel,
      * not a change of spread that comes before the travel passes the slop. A scroll can still turn
-     * into a zoom when the spread changes a lot; a zoom stays a zoom.
+     * into a zoom when the spread changes a lot, and by more than the slop; a zoom stays a zoom.
      */
     fun next(spreadStart: Float, spread: Float, travel: Float, slop: Float): TwoFingerIntent {
         val change = abs(spread - spreadStart)
         return when (this) {
             ZOOM -> ZOOM
-            SCROLL -> if (spreadStart > 0f && change / spreadStart > SCROLL_TO_ZOOM) ZOOM else SCROLL
+            SCROLL -> if (change > slop && spreadStart > 0f && change / spreadStart > SCROLL_TO_ZOOM) ZOOM else SCROLL
             UNDECIDED -> when {
                 change > slop && change >= travel * PINCH_TRAVEL_RATIO -> ZOOM
                 travel > slop -> SCROLL

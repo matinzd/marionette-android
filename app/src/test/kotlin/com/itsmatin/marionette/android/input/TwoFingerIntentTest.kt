@@ -35,6 +35,13 @@ class TwoFingerIntentTest {
     }
 
     @Test
+    fun closeFingersThatScrollDoNotZoomOnJitter() {
+        // Fingers 50px apart: a 10px spread change is 40% of the spread but less than the slop.
+        assertEquals(SCROLL, SCROLL.next(spreadStart = 25f, spread = 35f, travel = 300f, slop = slop))
+        assertEquals(ZOOM, SCROLL.next(spreadStart = 25f, spread = 50f, travel = 300f, slop = slop))
+    }
+
+    @Test
     fun aZoomStaysAZoom() {
         assertEquals(ZOOM, ZOOM.next(spreadStart = 200f, spread = 200f, travel = 500f, slop = slop))
     }
