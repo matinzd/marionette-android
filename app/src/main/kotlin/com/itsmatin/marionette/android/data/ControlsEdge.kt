@@ -15,11 +15,10 @@ enum class ControlsEdge(val raw: String) {
 
     /**
      * The edge to use in a [viewWidth]×[viewHeight] view showing a [remoteWidth]×[remoteHeight]
-     * framebuffer. With the system keyboard up, the strip is a row over the keyboard, which takes
-     * the whole width.
+     * framebuffer. The system keyboard does not change it: the strip's room stays, so the picture
+     * keeps its scale.
      */
-    fun resolve(viewWidth: Float, viewHeight: Float, remoteWidth: Int, remoteHeight: Int, keyboardUp: Boolean): ControlsEdge = when {
-        keyboardUp -> BOTTOM
+    fun resolve(viewWidth: Float, viewHeight: Float, remoteWidth: Int, remoteHeight: Int): ControlsEdge = when {
         this != AUTO -> this
         remoteWidth <= 0 || remoteHeight <= 0 -> BOTTOM
         // The view is wider than the picture, so a fitted picture leaves bars at the sides.

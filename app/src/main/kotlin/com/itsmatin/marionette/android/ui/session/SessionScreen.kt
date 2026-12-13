@@ -197,7 +197,6 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
         screenSize.height.toFloat(),
         state.remoteWidth,
         state.remoteHeight,
-        keyboardUp,
     )
     var screenBounds by remember { mutableStateOf(Rect.Zero) }
     var keyboardPanelTop by remember { mutableStateOf(Float.NaN) }
@@ -206,8 +205,9 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     LaunchedEffect(screenBounds, covered) {
         if (!screenBounds.isEmpty) viewModel.layout(screenBounds.width, screenBounds.height, covered)
     }
-    // The docked strip has its own room, so it covers none of the remote screen.
-    val reserve = if (showsRemote && !keyboardUp && !state.controlsCollapsed) STRIP_RESERVE else 0.dp
+    // The docked strip has its own room, so it covers none of the remote screen. The room stays
+    // while the strip moves over the keyboard, so the keyboard does not change the picture's scale.
+    val reserve = if (showsRemote && !state.controlsCollapsed) STRIP_RESERVE else 0.dp
 
     Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { screenSize = it }) {
         // Read only while drawing, so a pinch or a pointer move redraws without recomposing the screen.
