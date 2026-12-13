@@ -66,6 +66,14 @@ class LoupeTest {
     }
 
     @Test
+    fun aFingerDraggedOutOfTheBoxKeepsTheLoupeInside() {
+        // Down onto the key bar, below a 400 px box: not behind the keyboard.
+        assertEquals(Offset(500f, 300f), centre(500f, 600f, height = 400f))
+        // Above the top of the box: not cut off at the top.
+        assertEquals(Offset(500f, 100f), centre(500f, -200f, height = 400f))
+    }
+
+    @Test
     fun theLoupeMagnifiesTwiceAndNeverBelowOnePixelEach() {
         assertEquals(1f, Loupe.scale(0.3f))
         assertEquals(2f, Loupe.scale(1f))

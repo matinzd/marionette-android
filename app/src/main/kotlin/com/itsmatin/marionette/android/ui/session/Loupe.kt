@@ -44,9 +44,11 @@ object Loupe {
     fun centre(finger: Offset, radius: Float, gap: Float, width: Float, height: Float): Offset {
         val above = finger.y - gap - radius
         val below = finger.y + gap + radius
+        // A dragging finger can leave the box (down onto the key bar, say): each side must fit whole.
+        fun fits(y: Float) = y - radius >= 0f && y + radius <= height
         val y = when {
-            above - radius >= 0f -> above
-            below + radius <= height -> below
+            fits(above) -> above
+            fits(below) -> below
             else -> clamp(above, radius, height)
         }
         return Offset(clamp(finger.x, radius, width), y)
