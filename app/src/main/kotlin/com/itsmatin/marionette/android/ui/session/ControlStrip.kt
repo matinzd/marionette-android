@@ -283,12 +283,16 @@ fun KeyboardControls(
 /**
  * Material's floating toolbar, always expanded: folding is the strip's own handle. [leading] and
  * [trailing] (the grip and Hide) always show; the items between them scroll rather than clip if a
- * cutout or an odd window still leaves too little room. The slots are given even when empty: with
- * no leading or trailing content the toolbar pads its middle to balance it, which here, with a
- * scrolling middle, made the strip far taller than 64dp.
+ * cutout or an odd window still leaves too little room.
+ *
+ * All three go in the toolbar's content, in one row or column, and its own slots stay empty. The
+ * toolbar puts its content in a row of its own that takes all the room the leading slot leaves,
+ * so a scrolling middle there pushed a trailing slot out (Hide was cut to nothing). Empty slots are
+ * still given: with none the toolbar pads its middle to balance it, which here made the strip far
+ * taller than 64dp. They also keep TalkBack's "Collapse toolbar" action from hiding the grip and Hide.
  */
 @Composable
-private fun StripToolbar(
+internal fun StripToolbar(
     vertical: Boolean,
     modifier: Modifier,
     leading: @Composable () -> Unit = {},
@@ -299,21 +303,29 @@ private fun StripToolbar(
         VerticalFloatingToolbar(
             expanded = true,
             modifier,
-            leadingContent = { leading() },
-            trailingContent = { trailing() },
+            leadingContent = {},
+            trailingContent = {},
             expandedShadowElevation = STRIP_ELEVATION,
         ) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { content() }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                leading()
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { content() }
+                trailing()
+            }
         }
     } else {
         HorizontalFloatingToolbar(
             expanded = true,
             modifier,
-            leadingContent = { leading() },
-            trailingContent = { trailing() },
+            leadingContent = {},
+            trailingContent = {},
             expandedShadowElevation = STRIP_ELEVATION,
         ) {
-            Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) { content() }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                leading()
+                Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) { content() }
+                trailing()
+            }
         }
     }
 }
