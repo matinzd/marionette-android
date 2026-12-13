@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +57,7 @@ fun LibraryScreen(
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
     onConnect: (String) -> Unit,
+    onSettings: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LibraryScreen(
@@ -65,6 +67,7 @@ fun LibraryScreen(
         onConnect = onConnect,
         onDuplicate = viewModel::duplicate,
         onDelete = viewModel::delete,
+        onSettings = onSettings,
     )
 }
 
@@ -77,6 +80,7 @@ internal fun LibraryScreen(
     onConnect: (String) -> Unit,
     onDuplicate: (String) -> Unit,
     onDelete: (String) -> Unit,
+    onSettings: () -> Unit = {},
 ) {
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -87,6 +91,9 @@ internal fun LibraryScreen(
                 actions = {
                     IconButton(onClick = onAdd) {
                         Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_computer))
+                    }
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
                     }
                 },
             )

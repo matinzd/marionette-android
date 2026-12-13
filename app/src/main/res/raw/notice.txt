@@ -1,0 +1,22 @@
+Marionette for Android includes or builds on the following work.
+
+Marionette for iOS — https://github.com/TuringSoftware/Marionette
+  Copyright © 2026 Turing Software, LLC. Apache License 2.0 (most packages) and GNU General
+  Public License, version 3 or later (the app and its VNC package). Much of this app is ported
+  from it; each ported file says so.
+
+LibVNCServer (its client half, LibVNCClient) — https://github.com/LibVNC/libvncserver
+  Copyright © 1999 AT&T Laboratories Cambridge; © 2000–2002 Constantin Kaplinsky;
+  © 2001–2003 Johannes E. Schindelin and others (see its AUTHORS file).
+  GNU General Public License, version 2 or later; used here under version 3.
+  Compiled from source with the Android NDK.
+
+zlib — https://zlib.net
+  Copyright © 1995–2024 Jean-loup Gailly and Mark Adler. zlib License.
+  The copy in the Android NDK.
+
+Android Jetpack (AndroidX), Jetpack Compose, Material Components and Material icons
+  Copyright © The Android Open Source Project. Apache License 2.0.
+
+Kotlin, kotlinx.coroutines and kotlinx.serialization — https://kotlinlang.org
+  Copyright © JetBrains s.r.o. and Kotlin Programming Language contributors. Apache License 2.0.

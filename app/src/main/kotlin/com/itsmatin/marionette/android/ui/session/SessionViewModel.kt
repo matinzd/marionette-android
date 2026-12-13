@@ -1,12 +1,14 @@
 package com.itsmatin.marionette.android.ui.session
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.itsmatin.marionette.android.ard.CursorShape
 import com.itsmatin.marionette.android.ard.DisplayLayout
+import com.itsmatin.marionette.android.data.AppPreferences
 import com.itsmatin.marionette.android.data.Computer
 import com.itsmatin.marionette.android.data.ComputerConfig
 import com.itsmatin.marionette.android.data.ComputerRepository
@@ -103,6 +105,8 @@ class SessionViewModel(
     private val secrets: SecretStore,
     private val clipboardManager: ClipboardManager,
     private val computerId: String,
+    /** The settings screen's choices, read once when the session opens. */
+    private val loadPreferences: suspend () -> AppPreferences = { AppPreferences() },
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SessionUiState())
     val uiState: StateFlow<SessionUiState> = _uiState.asStateFlow()
@@ -151,7 +155,12 @@ class SessionViewModel(
                 _uiState.update { it.copy(status = SessionStatus.Missing) }
                 return@launch
             }
-            clipboard = ClipboardBridge(enabled = computer.config.shareClipboard)
+            val preferences = loadPreferences()
+            clipboard = ClipboardBridge(enabled = computer.config.shareClipboard, mode = preferences.clipboardMode)
+            mapper.naturalScrolling = preferences.naturalScrolling
+            mapper.pointerSpeed = preferences.pointerSpeed
+            mapper.mode = preferences.inputMode
+            _uiState.update { it.copy(inputMode = preferences.inputMode) }
             known.username = computer.config.username
             _uiState.update { it.copy(computer = computer, status = SessionStatus.Connecting) }
             loadPasswordAndConnect()
@@ -330,6 +339,9 @@ class SessionViewModel(
 
     private fun attach(session: RemoteConnection) {
         connection = session
+        if (clipboard.sendsAutomatically(session.isEncrypted && session.supportsClipboard)) {
+            clipboardManager.addPrimaryClipChangedListener(localClipboardListener)
+        }
         session.onEnded { reason -> viewModelScope.launch { if (connection === session) ended(reason) } }
         session.onClipboard { text -> viewModelScope.launch { if (connection === session) remoteClipboard(text) } }
         sessionJobs = listOf(
@@ -343,7 +355,19 @@ class SessionViewModel(
         )
     }
 
+    /** In Automatic clipboard mode, what this device copies goes over while the app is in front. */
+    private val localClipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
+        val target = connection ?: return@OnPrimaryClipChangedListener
+        val clip = clipboardManager.primaryClip?.takeIf { it.itemCount > 0 } ?: return@OnPrimaryClipChangedListener
+        val text = clip.getItemAt(0).text?.toString().orEmpty()
+        if (text.isEmpty()) return@OnPrimaryClipChangedListener
+        val sensitive = clip.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
+        val outgoing = clipboard.localChanged(text, sensitive, isEncrypted = target.isEncrypted && target.supportsClipboard)
+        if (outgoing != null) target.send(RemoteInput.Clipboard(outgoing))
+    }
+
     private fun closeConnection() {
+        clipboardManager.removePrimaryClipChangedListener(localClipboardListener)
         sessionJobs.forEach { it.cancel() }
         sessionJobs = emptyList()
         connection?.close()

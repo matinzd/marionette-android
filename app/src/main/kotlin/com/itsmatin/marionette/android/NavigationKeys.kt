@@ -9,3 +9,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class EditorKey(val computerId: String? = null) : NavKey
 
 @Serializable data class SessionKey(val computerId: String) : NavKey
+
+@Serializable data object SettingsKey : NavKey
+
+@Serializable data object LicencesKey : NavKey

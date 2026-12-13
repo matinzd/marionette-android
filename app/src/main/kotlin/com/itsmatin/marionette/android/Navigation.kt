@@ -15,6 +15,9 @@ import com.itsmatin.marionette.android.ui.library.LibraryScreen
 import com.itsmatin.marionette.android.ui.library.LibraryViewModel
 import com.itsmatin.marionette.android.ui.session.SessionScreen
 import com.itsmatin.marionette.android.ui.session.SessionViewModel
+import com.itsmatin.marionette.android.ui.settings.LicencesScreen
+import com.itsmatin.marionette.android.ui.settings.SettingsScreen
+import com.itsmatin.marionette.android.ui.settings.SettingsViewModel
 
 @Composable
 fun MainNavigation() {
@@ -22,6 +25,7 @@ fun MainNavigation() {
     val context = LocalContext.current
     val computers = context.app.computers
     val secrets = context.app.secrets
+    val preferences = context.app.preferences
 
     NavDisplay(
         backStack = backStack,
@@ -38,6 +42,7 @@ fun MainNavigation() {
                     onAdd = { backStack.add(EditorKey()) },
                     onEdit = { id -> backStack.add(EditorKey(id)) },
                     onConnect = { id -> backStack.add(SessionKey(id)) },
+                    onSettings = { backStack.add(SettingsKey) },
                 )
             }
             entry<EditorKey> { key ->
@@ -49,7 +54,13 @@ fun MainNavigation() {
             entry<SessionKey> { key ->
                 SessionScreen(
                     viewModel = viewModel {
-                        SessionViewModel(computers, secrets, context.getSystemService(ClipboardManager::class.java), key.computerId)
+                        SessionViewModel(
+                            computers,
+                            secrets,
+                            context.getSystemService(ClipboardManager::class.java),
+                            key.computerId,
+                            loadPreferences = preferences::current,
+                        )
                     },
                     onClose = { backStack.removeLastOrNull() },
                     onEdit = { id ->
@@ -58,6 +69,14 @@ fun MainNavigation() {
                     },
                 )
             }
+            entry<SettingsKey> {
+                SettingsScreen(
+                    viewModel = viewModel { SettingsViewModel(preferences) },
+                    onBack = { backStack.removeLastOrNull() },
+                    onLicences = { backStack.add(LicencesKey) },
+                )
+            }
+            entry<LicencesKey> { LicencesScreen(onBack = { backStack.removeLastOrNull() }) }
         },
     )
 }
