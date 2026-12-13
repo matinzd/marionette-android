@@ -173,8 +173,20 @@ class AppleHandshake(private val input: InputStream, output: OutputStream, priva
         return SessionSelectResult.parse(clear)
     }
 
-    /** The viewer's prelude and the switch to the encrypted record layer. */
-    fun open(): Established {
+    /** Wipes the login key. [open] does it too; call it when the handshake stops before. */
+    fun forgetKeys() {
+        wrapKey?.fill(0)
+        wrapKey = null
+    }
+
+    /** The viewer's prelude and the switch to the encrypted record layer. The login key is wiped after. */
+    fun open(): Established = try {
+        openRecords()
+    } finally {
+        forgetKeys()
+    }
+
+    private fun openRecords(): Established {
         val loggedIn = loggedIn ?: throw ArdException.ProtocolViolation("the connection is not logged in")
         val wrapKey = wrapKey!!
         val serverInit = loggedIn.serverInit

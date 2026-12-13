@@ -209,7 +209,9 @@ object SrpLogin {
         fields.u8(m1.size).bytes(m1)
         utf8(OPTIONS.toByteArray(), fields)
         fields.u8(0)
-        return Response(framed(fields.toByteArray()), m2, Digest.sha256(key).copyOf(16), group)
+        val wrapKey = Digest.sha256(key).copyOf(16)
+        key.fill(0)
+        return Response(framed(fields.toByteArray()), m2, wrapKey, group)
     }
 
     /** Checks the Mac's proof in constant time. */
@@ -225,7 +227,9 @@ object SrpLogin {
         val stretched = pbkdf2HmacSha512(password, salt, iterations.toInt(), 128)
         val inner = Digest.sha512(":".toByteArray(), stretched)
         stretched.fill(0)
-        return BigInteger(1, Digest.sha512(salt, inner))
+        val x = Digest.sha512(salt, inner)
+        inner.fill(0)
+        return BigInteger(1, x).also { x.fill(0) }
     }
 
     /**

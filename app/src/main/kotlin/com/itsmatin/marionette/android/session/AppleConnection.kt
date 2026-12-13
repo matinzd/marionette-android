@@ -112,6 +112,7 @@ object AppleRung {
                     rejected = true
                 } finally {
                     credentials.password.fill(0)
+                    handshake.forgetKeys()
                 }
             } catch (error: IOException) {
                 throw ConnectionException(failure(error, host))
