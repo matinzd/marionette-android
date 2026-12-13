@@ -73,6 +73,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
@@ -194,22 +195,6 @@ private fun BoxScope.StripOrHandle(
     }
     val fits = if (boxSize == IntSize.Zero) OPTIONAL_ITEMS else stripFits(length, state.isNotSecure, weak, state.displays != null, item)
     var drag by remember(edge) { mutableStateOf(Offset.Zero) }
-    // The grip is under the finger, so its centre says where the strip was dropped. The pill's
-    // centre does not: a side strip in landscape is nearly as tall as the screen.
-    var gripCentre by remember { mutableStateOf(Offset.Zero) }
-    val grip = Modifier.pointerInput(edge) {
-        detectDragGestures(
-            onDragEnd = {
-                val target = ControlsEdge.nearest(gripCentre.x, gripCentre.y, boxSize.width.toFloat(), boxSize.height.toFloat())
-                drag = Offset.Zero
-                if (target != edge) viewModel.setControlsEdge(target)
-            },
-            onDragCancel = { drag = Offset.Zero },
-        ) { change, amount ->
-            change.consume()
-            drag += amount
-        }
-    }
     StripToolbar(
         vertical = edge.isVertical,
         modifier = Modifier
@@ -217,13 +202,13 @@ private fun BoxScope.StripOrHandle(
             .padding(8.dp)
             .offset { IntOffset(drag.x.roundToInt(), drag.y.roundToInt()) },
         leading = {
-            // At a side edge the grip is in the system Back gesture's zone: a drag here moves the strip.
-            Box(
-                grip.systemGestureExclusion().size(48.dp).onGloballyPositioned { gripCentre = it.boundsInWindow().center - boxOrigin },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.DragIndicator, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            StripGrip(
+                edge,
+                boxSize,
+                boxOrigin,
+                onDrag = { drag = it },
+                onDrop = { target -> if (target != edge) viewModel.setControlsEdge(target) },
+            )
         },
         trailing = {
             IconButton(onClick = { viewModel.setControlsCollapsed(true) }) {
@@ -232,6 +217,49 @@ private fun BoxScope.StripOrHandle(
         },
     ) {
         StripItems(fits, state, viewModel, keyboardShown = false, onKeyboard = onKeyboard, onDisconnect = onDisconnect)
+    }
+}
+
+/**
+ * The strip's grip: dragging it moves the strip by [onDrag]'s offset, and letting go drops it on
+ * the edge of the [boxSize] box nearest the grip.
+ */
+@Composable
+internal fun StripGrip(
+    edge: ControlsEdge,
+    boxSize: IntSize,
+    /** Where the box is in the window. */
+    boxOrigin: Offset,
+    onDrag: (Offset) -> Unit,
+    onDrop: (ControlsEdge) -> Unit,
+) {
+    var drag by remember(edge) { mutableStateOf(Offset.Zero) }
+    // The grip is under the finger, so its centre says where the strip was dropped. The pill's
+    // centre does not: a side strip in landscape is nearly as tall as the screen.
+    var gripCentre by remember { mutableStateOf(Offset.Zero) }
+    // The drag handler outlives a recomposition, so it reads the box size the strip has now.
+    val box by rememberUpdatedState(boxSize)
+    val grip = Modifier.pointerInput(edge) {
+        detectDragGestures(
+            onDragEnd = {
+                val target = ControlsEdge.nearest(gripCentre.x, gripCentre.y, box.width.toFloat(), box.height.toFloat())
+                drag = Offset.Zero
+                onDrag(drag)
+                onDrop(target)
+            },
+            onDragCancel = { drag = Offset.Zero; onDrag(drag) },
+        ) { change, amount ->
+            change.consume()
+            drag += amount
+            onDrag(drag)
+        }
+    }
+    // At a side edge the grip is in the system Back gesture's zone: a drag here moves the strip.
+    Box(
+        grip.systemGestureExclusion().size(48.dp).onGloballyPositioned { gripCentre = it.boundsInWindow().center - boxOrigin },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.DragIndicator, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
