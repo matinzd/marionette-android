@@ -25,7 +25,7 @@ import org.junit.Test
  * and a sealed session. Each test scripts what it does and checks what the client sent, and
  * what it did not.
  */
-private class ScriptedMac(
+internal class ScriptedMac(
     val username: String = "dev",
     val password: String = "secret",
     val version: String = "RFB 003.889\n",
@@ -34,6 +34,8 @@ private class ScriptedMac(
     /** ServerInit's bitmap of the client messages the Mac takes. */
     val accepted: List<Int> = APPLE_ACCEPTED,
     val sessionSelect: SessionSelectOffer? = null,
+    /** How many connections to take, each running the script. */
+    val connections: Int = 1,
 ) {
     private val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
     val port: Int get() = server.localPort
@@ -50,11 +52,13 @@ private class ScriptedMac(
     fun run(script: ScriptedMac.(Io) -> Unit): ScriptedMac {
         thread = Thread {
             try {
-                server.accept().use { socket ->
-                    socket.soTimeout = 20_000
-                    val io = Io(BufferedInputStream(socket.getInputStream()), socket.getOutputStream())
-                    script(io)
-                    trailing.set(io.input.readBytes())
+                repeat(connections) {
+                    server.accept().use { socket ->
+                        socket.soTimeout = 20_000
+                        val io = Io(BufferedInputStream(socket.getInputStream()), socket.getOutputStream())
+                        script(io)
+                        trailing.set(io.input.readBytes())
+                    }
                 }
             } catch (error: Throwable) {
                 failure.set(error)

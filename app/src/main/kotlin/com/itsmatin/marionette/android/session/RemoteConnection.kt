@@ -1,0 +1,79 @@
+package com.itsmatin.marionette.android.session
+
+import com.itsmatin.marionette.android.ard.CursorShape
+import com.itsmatin.marionette.android.ard.DisplayLayout
+import com.itsmatin.marionette.android.vnc.DisconnectReason
+import com.itsmatin.marionette.android.vnc.Frame
+import com.itsmatin.marionette.android.vnc.RemoteInput
+import com.itsmatin.marionette.android.vnc.ServerInfo
+import kotlinx.coroutines.flow.StateFlow
+
+/** A connected session, whichever protocol carries it. */
+interface RemoteConnection : LadderSession {
+    val info: ServerInfo
+
+    val frame: StateFlow<Frame?>
+
+    /** The pointer's shape to draw, or `null` when the server draws it into the picture or hides it. */
+    val cursor: StateFlow<CursorShape?>
+
+    /** The server's screens; `null` when it does not say. */
+    val displays: StateFlow<DisplayLayout?>
+
+    /** Plain text goes to and from the server's clipboard. */
+    val supportsClipboard: Boolean
+
+    /** Called once, from any thread, when the session ends. */
+    fun onEnded(handler: (DisconnectReason) -> Unit)
+
+    /** Called from any thread with text the server put on its clipboard. */
+    fun onClipboard(handler: (String) -> Unit)
+
+    fun send(input: RemoteInput)
+
+    /** Shows one display, or all of them with `null`. */
+    fun selectDisplay(id: Long?)
+}
+
+/** What the sign-in dialog asks for. */
+data class CredentialRequest(
+    val attempt: Int,
+    /** The last name and password were not accepted. */
+    val rejected: Boolean,
+    /**
+     * The rung does not speak the computer's own protocol (plain VNC for a Mac): its saved
+     * password is not offered, and nothing typed is saved.
+     */
+    val fromFallbackRung: Boolean,
+    /** An account login (a Mac's): the user name is asked for too. */
+    val needsUsername: Boolean,
+)
+
+class Credentials(val username: String, val password: ByteArray, val remember: Boolean)
+
+/** How to share a Mac that someone else is using. */
+enum class SessionChoice { ASK_TO_SHARE, LOG_IN_AS_SELF }
+
+data class SessionChoiceRequest(
+    val consoleUser: String,
+    val choices: List<SessionChoice>,
+    /** The person at the Mac turned the last request down. */
+    val declined: Boolean,
+)
+
+/** The questions a connection asks while it is made. Each returns `null` when the person cancels. */
+interface ConnectionPrompts {
+    /**
+     * A name and password: on a rung of the computer's own protocol, at the first attempt, the
+     * ones saved or typed earlier in this session, without asking; otherwise asked for.
+     */
+    suspend fun credentials(request: CredentialRequest): Credentials?
+
+    /** A password known without asking, to try first on a server that may need none. */
+    fun knownPassword(fromFallbackRung: Boolean): ByteArray?
+
+    suspend fun sessionChoice(request: SessionChoiceRequest): SessionChoice?
+
+    /** The Mac is asking the person at its display. */
+    fun waitingForRemoteUser(consoleUser: String)
+}
