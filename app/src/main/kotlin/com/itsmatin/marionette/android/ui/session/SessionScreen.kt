@@ -222,7 +222,7 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     val adaptive = currentWindowAdaptiveInfo()
     val labelled = stripLabels(adaptive.windowSizeClass)
     val hinges = adaptive.windowPosture.hingeList.filter { it.isSeparating || it.isOccluding }.map { it.bounds }
-    val reserve = if (showsRemote && !state.controlsCollapsed) stripReserve(labelled) else 0.dp
+    val reserve = if (showsRemote && !state.controlsCollapsed) stripReserve(labelled, controlsEdge.isVertical) else 0.dp
     // At the top edge the strip goes below the status banner, so it does not cover "Not Secure"
     // or a notice's Dismiss button.
     var bannerHeight by remember { mutableStateOf(0.dp) }

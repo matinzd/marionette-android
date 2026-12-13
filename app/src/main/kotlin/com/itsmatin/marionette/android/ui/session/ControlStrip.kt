@@ -119,10 +119,15 @@ import kotlinx.coroutines.flow.mapNotNull
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
- * Room the docked strip takes from the remote screen: the floating toolbar (64dp) and its margin,
- * or the taller toolbar of labelled buttons.
+ * Room the docked strip takes from the remote screen: the floating toolbar (64dp) and its 8dp
+ * margin. Labelled buttons make a row 8dp taller, and a column as wide as a button (80dp) and the
+ * toolbar's padding.
  */
-fun stripReserve(labelled: Boolean) = if (labelled) 88.dp else 72.dp
+fun stripReserve(labelled: Boolean, vertical: Boolean) = when {
+    !labelled -> 72.dp
+    vertical -> 104.dp
+    else -> 80.dp
+}
 
 /**
  * The session's controls on [edge] of a full-size box: a Material floating toolbar that can be

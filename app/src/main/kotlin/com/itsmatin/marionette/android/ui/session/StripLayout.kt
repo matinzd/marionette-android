@@ -4,9 +4,14 @@ import androidx.compose.ui.geometry.Rect
 import androidx.window.core.layout.WindowSizeClass
 import com.itsmatin.marionette.android.data.ControlsEdge
 
-/** Buttons get labels from Material's expanded width (840dp) up: a tablet, or an open foldable in landscape. */
+/**
+ * Buttons get labels from Material's expanded width (840dp) up, on a window at least of medium
+ * height (480dp): a tablet or an open foldable, not a phone on its side, where the taller strip
+ * would take room the picture needs.
+ */
 fun stripLabels(sizeClass: WindowSizeClass): Boolean =
-    sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) &&
+        sizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
 
 /**
  * Where along [edge] of a [width]×[height] box the strip is centred, as start and end in the

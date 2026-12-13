@@ -18,9 +18,18 @@ class StripLayoutTest {
     fun onlyAnExpandedWidthWindowGetsLabels() {
         assertFalse(stripLabels(sizeClass(412f, 915f))) // phone
         assertFalse(stripLabels(sizeClass(839f, 412f))) // just below expanded
-        assertTrue(stripLabels(sizeClass(915f, 412f))) // phone in landscape is wide enough too
+        assertFalse(stripLabels(sizeClass(915f, 412f))) // phone on its side: wide, but too short
         assertTrue(stripLabels(sizeClass(1280f, 800f))) // tablet
+        assertTrue(stripLabels(sizeClass(852f, 883f))) // open Pixel 9 Pro Fold
         assertFalse(stripLabels(sizeClass(673f, 841f))) // open foldable in portrait: medium
+    }
+
+    @Test
+    fun theStripsRoomFollowsItsButtonsAndItsEdge() {
+        assertEquals(72.dp, stripReserve(labelled = false, vertical = false))
+        assertEquals(72.dp, stripReserve(labelled = false, vertical = true))
+        assertEquals(80.dp, stripReserve(labelled = true, vertical = false))
+        assertEquals(104.dp, stripReserve(labelled = true, vertical = true))
     }
 
     @Test
