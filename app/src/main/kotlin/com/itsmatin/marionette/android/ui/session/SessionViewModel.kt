@@ -53,6 +53,7 @@ import com.itsmatin.marionette.android.vnc.ServerInfo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -250,6 +251,8 @@ class SessionViewModel(
                     allowUnencrypted = prompts::allowUnencrypted,
                 ) { backend, request -> rung(computer, backend, request, prompts) }
             } catch (error: ConnectionException) {
+                // A rung stopped by a cancel says so as a closed socket; a cancelled attempt is not a failure.
+                ensureActive()
                 failed(error.failure)
                 return@launch
             } finally {

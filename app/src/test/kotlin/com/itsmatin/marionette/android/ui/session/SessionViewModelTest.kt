@@ -49,6 +49,7 @@ import org.robolectric.RobolectricTestRunner
 
 private class FakeRemote(override val isEncrypted: Boolean, override val isServerAuthenticated: Boolean) : RemoteConnection {
     val suspensions = mutableListOf<Boolean>()
+    var endHandler: ((DisconnectReason) -> Unit)? = null
 
     override fun setSuspended(suspended: Boolean) {
         suspensions += suspended
@@ -60,7 +61,9 @@ private class FakeRemote(override val isEncrypted: Boolean, override val isServe
     override val displays: StateFlow<DisplayLayout?> = MutableStateFlow(null)
     override val supportsClipboard = false
 
-    override fun onEnded(handler: (DisconnectReason) -> Unit) = Unit
+    override fun onEnded(handler: (DisconnectReason) -> Unit) {
+        endHandler = handler
+    }
 
     override fun onClipboard(handler: (String) -> Unit) = Unit
 
@@ -100,6 +103,11 @@ class SessionViewModelTest {
         if (backend == Backend.APPLE) apple() else vnc()
     }
 
+    /** Waits for what a connection writes to the library, so nothing writes after the database closes. */
+    private suspend fun settled(computer: Computer) {
+        repository.computers.first { list -> list.single { it.id == computer.id }.lastConnected != null }
+    }
+
     private fun failing(failure: ConnectionFailure): () -> RemoteConnection = { throw ConnectionException(failure) }
 
     /**
@@ -129,6 +137,7 @@ class SessionViewModelTest {
         assertEquals(Backend.VNC, backend)
         assertTrue(request.isOwn)
         assertArrayEquals("mac-password".toByteArray(), password)
+        settled(computer)
         assertEquals(Backend.VNC, repository.get(computer.id)?.config?.backend)
     }
 
@@ -184,6 +193,7 @@ class SessionViewModelTest {
         viewModel.submitCredentials("dev", "new", remember = true)
         val connected = viewModel.uiState.first { it.status == SessionStatus.Connected && it.passwordNotSaved }
         assertTrue(connected.passwordNotSaved)
+        settled(computer)
         assertEquals(SecretStore.Status.NONE, secrets.status(computer))
     }
 
@@ -217,10 +227,45 @@ class SessionViewModelTest {
 
         viewModel.onForeground()
         viewModel.uiState.first { it.status == SessionStatus.Connected }
+        settled(computer)
         assertEquals(2, attempts)
 
         viewModel.onBackground()
         viewModel.onForeground()
         assertEquals(listOf(true, false), remote.suspensions)
+    }
+
+    /**
+     * Finding #16: a real rung reports a cancel as a closed socket, a ConnectionException, not a
+     * CancellationException. A reconnection ended by the background grace must not go on.
+     */
+    @Test
+    fun aReconnectionEndedInTheBackgroundDoesNotStartAnother() = runTest {
+        val secrets = testSecrets(folder.root)
+        val computer = repository.add("Studio", ComputerConfig(host = "studio.local", backend = Backend.APPLE))
+        val remote = FakeRemote(isEncrypted = true, isServerAuthenticated = true)
+        var attempts = 0
+        val reconnecting = CompletableDeferred<Unit>()
+        val viewModel = SessionViewModel(repository, secrets, clipboard, computer.id) { _, _, _, _ ->
+            if (++attempts == 1) return@SessionViewModel remote
+            reconnecting.complete(Unit)
+            try {
+                awaitCancellation()
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                // What AppleRung does when its socket is closed under it.
+                throw ConnectionException(ConnectionFailure.Unreachable("studio.local", "Socket closed"))
+            }
+        }
+        viewModel.uiState.first { it.status == SessionStatus.Connected }
+        settled(computer)
+        remote.endHandler!!.invoke(DisconnectReason.ConnectionLost("gone"))
+        advanceTimeBy(10_000)
+        reconnecting.await()
+
+        viewModel.onBackground()
+        advanceTimeBy(26_000)
+        advanceTimeBy(60_000)
+        assertEquals("no attempt after the grace period", 2, attempts)
+        assertEquals(SessionStatus.Connecting, viewModel.uiState.value.status)
     }
 }
