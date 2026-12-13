@@ -368,7 +368,8 @@ class AppleConnection(
     }
 
     private fun scheduleFlush() {
-        val delay = (engine.inputOpensAt - System.nanoTime()) / 1_000_000
+        // Rounded up: rounded down, the last part of a millisecond would run the flush again and again.
+        val delay = (engine.inputOpensAt - System.nanoTime() + 999_999) / 1_000_000
         schedule(maxOf(0, delay)) { if (engine.flushHeldInput()) scheduleFlush() }
     }
 
