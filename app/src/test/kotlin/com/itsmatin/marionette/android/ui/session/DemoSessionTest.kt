@@ -84,6 +84,7 @@ class DemoSessionTest {
                 override suspend fun setFullScreen(on: Boolean) { saved += on }
                 override suspend fun setControlsEdge(edge: ControlsEdge) { saved += edge }
                 override suspend fun setControlsCollapsed(collapsed: Boolean) { saved += "collapsed $collapsed" }
+                override suspend fun setGestureHintsSeen() { saved += "hints seen" }
             },
         )
         viewModel.uiState.first { it.status == SessionStatus.Connected }
@@ -106,7 +107,10 @@ class DemoSessionTest {
         viewModel.setControlsEdge(ControlsEdge.LEFT)
         viewModel.setFullScreen(false)
         viewModel.uiState.first { !it.fullScreen }
-        assertEquals(listOf(ZoomMode.FIT, "collapsed true", ControlsEdge.LEFT, false), saved)
+        assertTrue("a first session shows the gesture hints", viewModel.uiState.value.gestureHintsDue)
+        viewModel.dismissGestureHints()
+        assertFalse(viewModel.uiState.value.gestureHintsDue)
+        assertEquals(listOf(ZoomMode.FIT, "collapsed true", ControlsEdge.LEFT, false, "hints seen"), saved)
         viewModel.disconnect()
     }
 

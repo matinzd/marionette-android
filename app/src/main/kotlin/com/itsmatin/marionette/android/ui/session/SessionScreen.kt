@@ -71,7 +71,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInWindow
@@ -347,6 +350,8 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
             }
         }
 
+        if (connected && state.gestureHintsDue && !keyboardUp) GestureHints(onDismiss = viewModel::dismissGestureHints)
+
         // The system keyboard types into this invisible field (see KeyboardInput).
         KeyboardInput(
             visible = keyboardWanted,
@@ -430,6 +435,30 @@ private fun Notice(title: String, message: String, onDismiss: () -> Unit) {
                 TextButton(onClick = onDismiss, Modifier.align(Alignment.End)) { Text(stringResource(R.string.dismiss)) }
             }
         }
+    }
+}
+
+/** Shown on the first session until put away: the gestures that are not obvious. */
+@Composable
+private fun GestureHints(onDismiss: () -> Unit) = BoxCard {
+    // Takes the touches on it, so reading it does not click the computer under it.
+    Column(
+        Modifier.pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }.padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.hints_title), style = MaterialTheme.typography.titleLarge)
+        for ((title, body) in listOf(
+            R.string.hint_pinch to R.string.hint_pinch_body,
+            R.string.hint_scroll to R.string.hint_scroll_body,
+            R.string.hint_right_click to R.string.hint_right_click_body,
+            R.string.hint_controls to R.string.hint_controls_body,
+        )) {
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(body), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Button(onClick = onDismiss, Modifier.align(Alignment.End)) { Text(stringResource(R.string.got_it)) }
     }
 }
 

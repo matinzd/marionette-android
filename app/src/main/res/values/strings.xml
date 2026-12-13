@@ -97,6 +97,16 @@
     <string name="connect_without_encryption">Connect</string>
     <string name="unencrypted_fallback">This Mac did not accept Apple’s encrypted login, so this session uses plain VNC. Others on the network can see what you type and see.</string>
     <string name="dismiss">Dismiss</string>
+    <string name="hints_title">Gestures</string>
+    <string name="hint_pinch">Pinch</string>
+    <string name="hint_pinch_body">Zoom the picture. Tap twice with two fingers to zoom in or out.</string>
+    <string name="hint_scroll">Drag with two fingers</string>
+    <string name="hint_scroll_body">Scroll.</string>
+    <string name="hint_right_click">Tap with two fingers, or touch and hold</string>
+    <string name="hint_right_click_body">Right-click. Touch and hold, then move, to drag.</string>
+    <string name="hint_controls">Controls</string>
+    <string name="hint_controls_body">Drag the dots to move them to another edge. The arrow hides them.</string>
+    <string name="got_it">Got It</string>
     <string name="all_displays">All Displays</string>
     <string name="display_number">Display %1$d</string>
     <string name="remember_password">Remember Password</string>

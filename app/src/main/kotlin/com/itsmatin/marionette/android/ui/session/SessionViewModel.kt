@@ -111,6 +111,8 @@ data class SessionUiState(
     val fullScreen: Boolean = true,
     val controlsEdge: ControlsEdge = ControlsEdge.AUTO,
     val controlsCollapsed: Boolean = false,
+    /** The gesture hints have not been put away yet, on any session. */
+    val gestureHintsDue: Boolean = false,
 ) {
     val acceptsInput: Boolean get() = status == SessionStatus.Connected && computer?.config?.viewOnly != true
 }
@@ -213,6 +215,7 @@ class SessionViewModel(
                     fullScreen = preferences.fullScreen,
                     controlsEdge = preferences.controlsEdge,
                     controlsCollapsed = preferences.controlsCollapsed,
+                    gestureHintsDue = !preferences.gestureHintsSeen,
                 )
             }
             known.username = computer.config.username
@@ -713,6 +716,12 @@ class SessionViewModel(
     fun setFullScreen(on: Boolean) {
         _uiState.update { it.copy(fullScreen = on) }
         viewModelScope.launch { choices.setFullScreen(on) }
+    }
+
+    /** The gesture hints were read: they are not shown again. */
+    fun dismissGestureHints() {
+        _uiState.update { it.copy(gestureHintsDue = false) }
+        viewModelScope.launch { choices.setGestureHintsSeen() }
     }
 
     /** Moves the control strip to [edge], for this and later sessions. */

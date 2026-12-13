@@ -48,11 +48,12 @@ class AppPreferencesTest {
         repository.setFullScreen(false)
         repository.setControlsEdge(ControlsEdge.LEFT)
         repository.setControlsCollapsed(true)
+        repository.setGestureHintsSeen()
 
         assertEquals(
             AppPreferences(
                 InputMode.TRACKPAD, false, 0.5f, ClipboardMode.AUTOMATIC, ZoomMode.ACTUAL_SIZE,
-                fullScreen = false, controlsEdge = ControlsEdge.LEFT, controlsCollapsed = true,
+                fullScreen = false, controlsEdge = ControlsEdge.LEFT, controlsCollapsed = true, gestureHintsSeen = true,
             ),
             repository.current(),
         )
@@ -63,6 +64,7 @@ class AppPreferencesTest {
         assertEquals(false, raw[PreferencesRepository.FULL_SCREEN])
         assertEquals("left", raw[PreferencesRepository.CONTROLS_EDGE])
         assertEquals(true, raw[PreferencesRepository.CONTROLS_COLLAPSED])
+        assertEquals(true, raw[PreferencesRepository.GESTURE_HINTS_SEEN])
 
         // A free zoom is not a choice to keep: the next session fits.
         repository.setZoomMode(ZoomMode.FREE)

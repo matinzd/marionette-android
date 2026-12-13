@@ -129,7 +129,8 @@ not while TalkBack is on. Full screen is on by default (see docs/UX.md).*
   migration. Thumbnails as JPEG files in `filesDir/thumbnails/<id>.jpg`, not in the database.
 - **Preferences:** Jetpack DataStore (Preferences), same key names as above.
   *`session.zoomMode` also takes `fill` (cover the screen, crop the longer side), which iOS does
-  not have; iOS reads it as `fit`.*
+  not have; iOS reads it as `fit`. Android also keeps `session.controlsEdge` (section 3) and
+  `hints.gestures` (the first session's gesture hints were put away).*
 - **Secrets:** one AES-256-GCM key in Android Keystore (StrongBox when present). Secrets are encrypted
   with it and stored in a DataStore file `secrets.pb`, keyed the same way as the original
   (kind + computer id + host:port + route). For "Require biometrics", use a second Keystore key with

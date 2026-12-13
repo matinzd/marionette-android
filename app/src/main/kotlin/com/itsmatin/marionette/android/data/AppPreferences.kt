@@ -50,6 +50,8 @@ data class AppPreferences(
     val controlsEdge: ControlsEdge = ControlsEdge.AUTO,
     /** The control strip is folded to a handle. */
     val controlsCollapsed: Boolean = false,
+    /** The session's gesture hints were shown and put away. */
+    val gestureHintsSeen: Boolean = false,
 ) {
     companion object {
         val POINTER_SPEED_RANGE = 0.5f..2f
@@ -67,6 +69,8 @@ interface SessionChoices {
 
     suspend fun setControlsCollapsed(collapsed: Boolean)
 
+    suspend fun setGestureHintsSeen()
+
     object None : SessionChoices {
         override suspend fun setZoomMode(mode: ZoomMode) = Unit
 
@@ -75,6 +79,8 @@ interface SessionChoices {
         override suspend fun setControlsEdge(edge: ControlsEdge) = Unit
 
         override suspend fun setControlsCollapsed(collapsed: Boolean) = Unit
+
+        override suspend fun setGestureHintsSeen() = Unit
     }
 }
 
@@ -108,6 +114,10 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) : Ses
         dataStore.edit { it[CONTROLS_COLLAPSED] = collapsed }
     }
 
+    override suspend fun setGestureHintsSeen() {
+        dataStore.edit { it[GESTURE_HINTS_SEEN] = true }
+    }
+
     companion object {
         val INPUT_MODE = stringPreferencesKey("session.inputMode")
         val NATURAL_SCROLLING = booleanPreferencesKey("input.naturalScrolling")
@@ -119,6 +129,9 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) : Ses
 
         /** Android only: iOS puts the strip at the bottom, or in the side strip of an iPhone Duo. */
         val CONTROLS_EDGE = stringPreferencesKey("session.controlsEdge")
+
+        /** Android only. */
+        val GESTURE_HINTS_SEEN = booleanPreferencesKey("hints.gestures")
 
         /** Missing or unknown values fall back to the defaults; a speed out of range is clamped. */
         fun read(stored: Preferences): AppPreferences {
@@ -132,6 +145,7 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) : Ses
                 fullScreen = stored[FULL_SCREEN] ?: defaults.fullScreen,
                 controlsEdge = ControlsEdge.of(stored[CONTROLS_EDGE]),
                 controlsCollapsed = stored[CONTROLS_COLLAPSED] ?: defaults.controlsCollapsed,
+                gestureHintsSeen = stored[GESTURE_HINTS_SEEN] ?: defaults.gestureHintsSeen,
             )
         }
 
