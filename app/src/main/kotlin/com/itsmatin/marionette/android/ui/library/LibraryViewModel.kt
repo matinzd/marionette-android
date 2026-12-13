@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,7 +38,7 @@ data class LibraryUiState(
     val discovered: List<DiscoveredComputer> = emptyList(),
     /** Saved computers seen on the network by the current search. */
     val onlineIds: Set<String> = emptySet(),
-    /** Each computer's last frame, where one was kept. */
+    /** Each computer's last frame file, which exists once a session kept one. */
     val thumbnails: Map<String, File> = emptyMap(),
     /** Moves when a thumbnail file is written again under the same name. */
     val thumbnailVersion: Long = 0,
@@ -61,11 +60,11 @@ class LibraryViewModel(
     val uiState: StateFlow<LibraryUiState> =
         combine(repository.computers, found, status, thumbnails?.version ?: flowOf(0L)) { computers, found, status, version ->
             state(computers, found, status).copy(
-                thumbnails = thumbnails?.let { store -> computers.mapNotNull { c -> store.existing(c.id)?.let { c.id to it } }.toMap() }.orEmpty(),
+                // Where each picture would be; one not written yet simply does not load.
+                thumbnails = thumbnails?.let { store -> computers.associate { it.id to store.file(it.id) } }.orEmpty(),
                 thumbnailVersion = version,
             )
         }
-            .flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
 
     fun duplicate(id: String) {
