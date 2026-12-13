@@ -37,6 +37,11 @@ class PointerMapper(var viewport: Viewport) {
     var pointer = RemotePoint(viewport.remoteWidth / 2, viewport.remoteHeight / 2)
         private set
 
+    /** Puts the pointer in the middle of the remote screen. */
+    fun centrePointer() {
+        pointer = RemotePoint(viewport.remoteWidth / 2, viewport.remoteHeight / 2)
+    }
+
     /** The buttons held down on the server. */
     var buttons = 0
         private set

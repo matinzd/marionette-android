@@ -2,18 +2,22 @@ package com.itsmatin.marionette.android.ui.session
 
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.geometry.Offset
+import com.itsmatin.marionette.android.data.AppPreferences
 import com.itsmatin.marionette.android.data.inMemoryDatabase
 import com.itsmatin.marionette.android.data.testRepository
 import com.itsmatin.marionette.android.input.RemotePoint
 import com.itsmatin.marionette.android.input.ViewPoint
+import com.itsmatin.marionette.android.input.ZoomMode
 import com.itsmatin.marionette.android.ui.MainDispatcherRule
 import com.itsmatin.marionette.android.vnc.PointerButtons
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -243,6 +247,53 @@ class TouchGesturesTest {
             assertEquals("no wheel clicks", before, remote.pointer.size)
             assertEquals("and no zoom", 1f, viewModel.display.value.viewport!!.zoom)
         }
+        viewModel.disconnect()
+    }
+
+    private fun longPressFelt(viewModel: SessionViewModel): Boolean {
+        var felt = false
+        gestures(viewModel) { felt = true }.apply { down(Touch(0, Offset(300f, 300f), true), 0); longPress(); cancel() }
+        viewModel.disconnect()
+        return felt
+    }
+
+    /** Finding #17: a long press is felt when it can right-click or drag. */
+    @Test
+    fun aLongPressIsFelt() = runTest {
+        assertTrue(longPressFelt(connectedSession(repository, folder.root, RecordingRemote())))
+    }
+
+    /** Finding #17: a view-only session cannot click, so a long press is not felt. */
+    @Test
+    fun aLongPressInAViewOnlySessionIsNotFelt() = runTest {
+        assertFalse(longPressFelt(connectedSession(repository, folder.root, RecordingRemote(), viewOnly = true)))
+    }
+
+    /** Finding #17: before the first frame nothing can be clicked, so a long press is not felt. */
+    @Test
+    fun aLongPressBeforeTheFirstFrameIsNotFelt() = runTest {
+        assertFalse(longPressFelt(connectedSession(repository, folder.root, RecordingRemote(sendFrame = false))))
+    }
+
+    /** Finding #18: a pinch before the first frame does not replace the saved zoom mode. */
+    @Test
+    fun aPinchBeforeTheFirstFrameKeepsTheSavedZoomMode() = runTest {
+        val remote = RecordingRemote(sendFrame = false)
+        val viewModel = connectedSession(repository, folder.root, remote, preferences = AppPreferences(zoomMode = ZoomMode.FILL))
+        assertEquals("the strip shows the saved mode", ZoomMode.FILL, viewModel.uiState.value.zoomMode)
+        viewModel.zoom(1.5f, ViewPoint(640f, 400f), ViewPoint(0f, 0f))
+        viewModel.zoomEnded()
+        remote.sendFrame()
+        val viewport = viewModel.display.first { it.viewport != null }.viewport!!
+        assertEquals(ZoomMode.FILL, viewport.mode)
+        viewModel.disconnect()
+    }
+
+    /** Finding #19: the pointer starts in the middle of the remote screen, not its corner. */
+    @Test
+    fun thePointerStartsInTheMiddle() = runTest {
+        val viewModel = connectedSession(repository, folder.root, RecordingRemote())
+        assertEquals(RemotePoint(640, 400), viewModel.display.value.pointer)
         viewModel.disconnect()
     }
 }

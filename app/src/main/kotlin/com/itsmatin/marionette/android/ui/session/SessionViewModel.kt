@@ -217,6 +217,7 @@ class SessionViewModel(
             _uiState.update {
                 it.copy(
                     inputMode = preferences.inputMode,
+                    zoomMode = preferences.zoomMode,
                     fullScreen = preferences.fullScreen,
                     controlsEdge = preferences.controlsEdge,
                     controlsCollapsed = preferences.controlsCollapsed,
@@ -639,7 +640,10 @@ class SessionViewModel(
     private fun updateViewport() {
         val bitmap = _frame.value?.bitmap ?: return
         if (viewWidth <= 0f || viewHeight <= 0f) return
+        val first = mapper.viewport.remoteWidth == 0
         mapper.viewport = mapper.viewport.resized(viewWidth, viewHeight, bitmap.width, bitmap.height)
+        // The server does not say where its pointer is, so it starts in the middle, not the corner.
+        if (first) mapper.centrePointer()
         cover()
     }
 
@@ -649,6 +653,9 @@ class SessionViewModel(
         // Unchanged values do not emit, so the screen recomposes only when these change.
         _uiState.update { it.copy(zoomMode = viewport.mode, remoteWidth = viewport.remoteWidth, remoteHeight = viewport.remoteHeight) }
     }
+
+    /** A touch can click: the session takes input and the first frame came. */
+    val takesTouch: Boolean get() = mapper.viewport.remoteWidth > 0 && _uiState.value.acceptsInput
 
     /** One step of a touch gesture, through the [PointerMapper]. */
     fun gesture(step: PointerMapper.() -> PointerMapper.Output) {
@@ -720,12 +727,15 @@ class SessionViewModel(
 
     /** A pinch: local zoom only, allowed in view-only sessions too. */
     fun zoom(factor: Float, focus: ViewPoint, pan: ViewPoint) {
+        // Before the first frame there is nothing to zoom, and the saved mode must stay.
+        if (mapper.viewport.remoteWidth == 0) return
         flushRightClick()
         mapper.zoom(factor, focus, pan)
         publishViewport()
     }
 
     fun zoomEnded() {
+        if (mapper.viewport.remoteWidth == 0) return
         mapper.zoomEnded()
         publishViewport()
         // A pinch that snapped to a mode chose it; a free zoom is not kept.

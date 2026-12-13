@@ -67,8 +67,8 @@ class TouchGestures(
     /** The finger rested for the long-press timeout without moving. */
     fun longPress() {
         phase = GesturePhase.LONG_PRESSED
-        // Felt, since lifting now right-clicks and moving drags.
-        onLongPress()
+        // Felt, since lifting now right-clicks and moving drags; not when nothing can be clicked.
+        if (viewModel.takesTouch) onLongPress()
         viewModel.gesture { longPress(last.view()) }
     }
 
