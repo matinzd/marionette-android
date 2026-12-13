@@ -4,7 +4,7 @@ This list comes from testing the release build on a phone connected to a Mac, an
 with the demo computer and a VNC server. The highest priority is first. Effort: S is under a day,
 M is one to three days, L is more.
 
-Status: **planned** items are in this round; **not done** items are ideas for later.
+Status: **done** items are in this round; **not done** items are ideas for later.
 
 ## What we saw
 
@@ -25,18 +25,18 @@ Status: **planned** items are in this round; **not done** items are ideas for la
 
 | # | Problem | Idea | Why | Effort | Status |
 |---|---------|------|-----|--------|--------|
-| 1 | Pinch turns into a scroll, so zoom seems missing | Classify two fingers by spread change compared with travel. A scroll can still become a zoom. Pan with the fingers while zooming. Apply the full change from the start of the pinch, so the picture stays under the fingers. | Zoom is the main way to read a big desktop on a phone. | S | planned |
-| 2 | Status bar and gesture handle take space and distract | Immersive full screen while connected: hide the system bars, swipe from an edge shows them for a short time. A "Full screen" switch in More, stored as `session.fullScreen` (on by default on Android). | Gives back about 10% of the height in landscape. | S | planned |
-| 3 | Wide black bars in landscape | Zoom modes: Fit, Fill and Actual size, applied again after a rotation. Stored as `session.zoomMode`. A zoom button on the strip changes the mode. | Fill uses the whole screen. Fit shows all of the desktop. | M | planned |
-| 4 | The strip covers the remote screen | The strip docks in the free space next to the picture: a column at the side in landscape, a row at the bottom in portrait. The picture fits in the space that is left. | No content is hidden by default, and on most phones the picture does not get smaller. | M | planned |
-| 5 | The strip cannot be hidden or moved | A collapse button makes it a small handle that fades after 4 s (not with TalkBack on). Drag the grip to any edge, or pick the edge in More > Controls position. Stored as `session.controlsCollapsed` and `session.controlsEdge`. | People choose between more picture and quick controls. | M | planned |
-| 6 | No quick way to zoom to a spot and back | Two-finger double tap: zoom in at the fingers, or back to the zoom mode. The right click of a two-finger tap waits about 300 ms to see if a second tap follows. | A one-finger double tap must stay a double click, so it cannot zoom. iOS Marionette delays the secondary click in the same way. | S | planned |
-| 7 | Zoom has no feedback | A small chip with the zoom percent while zooming, and a short hint on the first session. | People learn that zoom exists and where they are. | S | planned |
-| 8 | The keyboard shrinks the picture | The keyboard covers part of the view but does not change the scale. The view pans so the pointer stays above the keyboard and key bar. | Text stays the same size while typing, and the caret stays in view. | M | planned |
-| 9 | Pan stops when the finger lifts | Fling with decay when panning a zoomed picture in touch mode, clamped at the edges. | Feels like every other zoomable view on Android. | S | planned |
-| 10 | Gestures are not explained | A one-time hint card on the first connected session: pinch, two-finger scroll, long press, two-finger double tap. Stored as `hints.gestures`. | Discoverability without a tutorial. | S | planned |
-| 11 | No feel for a click or right click | Haptic feedback on long press (right click or drag start). | Confirms an action that has no other signal on a slow link. | S | planned |
-| 12 | Whole screen recomposes on every zoom or pointer step | Keep the viewport and the pointer in their own state, read only while drawing. Clip the picture to its box. | Smoother pinch and pan; nothing drawn under bars. | S | planned |
+| 1 | Pinch turns into a scroll, so zoom seems missing | Classify two fingers by spread change compared with travel. A scroll can still become a zoom. Pan with the fingers while zooming. Apply the full change from the start of the pinch, so the picture stays under the fingers. | Zoom is the main way to read a big desktop on a phone. | S | done |
+| 2 | Status bar and gesture handle take space and distract | Immersive full screen while connected: hide the system bars, swipe from an edge shows them for a short time. A "Full screen" switch in More, stored as `session.fullScreen` (on by default on Android). | Gives back about 10% of the height in landscape. | S | done |
+| 3 | Wide black bars in landscape | Zoom modes: Fit, Fill and Actual size, applied again after a rotation. Stored as `session.zoomMode`. A zoom button on the strip changes the mode. | Fill uses the whole screen. Fit shows all of the desktop. | M | done |
+| 4 | The strip covers the remote screen | The strip docks in the free space next to the picture: a column at the side in landscape, a row at the bottom in portrait. The picture fits in the space that is left. | No content is hidden by default, and on most phones the picture does not get smaller. | M | done |
+| 5 | The strip cannot be hidden or moved | A collapse button makes it a small handle that fades after 4 s (not with TalkBack on). Drag the grip to any edge, or pick the edge in More > Controls position. Stored as `session.controlsCollapsed` and `session.controlsEdge`. | People choose between more picture and quick controls. | M | done |
+| 6 | No quick way to zoom to a spot and back | Two-finger double tap: zoom in at the fingers, or back to the zoom mode. The right click of a two-finger tap waits about 300 ms to see if a second tap follows. | A one-finger double tap must stay a double click, so it cannot zoom. iOS Marionette delays the secondary click in the same way. | S | done |
+| 7 | Zoom has no feedback | A small chip with the zoom percent while zooming, and a short hint on the first session. | People learn that zoom exists and where they are. | S | done |
+| 8 | The keyboard shrinks the picture | The keyboard covers part of the view but does not change the scale. The view pans so the pointer stays above the keyboard and key bar. | Text stays the same size while typing, and the caret stays in view. | M | done |
+| 9 | Pan stops when the finger lifts | Fling with decay when panning a zoomed picture in touch mode, clamped at the edges. | Feels like every other zoomable view on Android. | S | done |
+| 10 | Gestures are not explained | A one-time hint card on the first connected session: pinch, two-finger scroll, long press, two-finger double tap. Stored as `hints.gestures`. | Discoverability without a tutorial. | S | done |
+| 11 | No feel for a click or right click | Haptic feedback on long press (right click or drag start). | Confirms an action that has no other signal on a slow link. | S | done |
+| 12 | Whole screen recomposes on every zoom or pointer step | Keep the viewport and the pointer in their own state, read only while drawing. Clip the picture to its box. | Smoother pinch and pan; nothing drawn under bars. | S | done |
 | 13 | Trackpad mode shows no pointer on servers that send no cursor shape | Draw a plain arrow at the pointer when there is no shape. | In trackpad mode the pointer is the only way to aim. | S | not done |
 | 14 | Taps in touch mode are not precise at fit | A magnifier loupe above the finger during a long press. | Small Mac targets at fit scale are smaller than a finger. | M | not done |
 | 15 | Zoom does not follow the pointer in touch mode | Follow the pointer while dragging near an edge (edge auto-pan, as on iOS). | Lets a drag go past the visible part of the screen. | M | not done |
@@ -45,6 +45,7 @@ Status: **planned** items are in this round; **not done** items are ideas for la
 | 18 | Tablets and foldables use the phone layout | Larger strip with labels on expanded width; keep the strip off the fold (iOS keeps the strip on one half). | Uses the space; follows Material breakpoints. | M | not done |
 | 19 | The library is a plain list | Cards with the thumbnail, a status dot for "on this network", and a long-press menu (Connect, Edit, Duplicate, Delete) as in the spec. | Faster to recognise a computer. | M | not done |
 | 20 | Material 3 Expressive components | The BOM resolves to Material 3 1.4.0, which has no floating toolbar and no Expressive theme. The strip stays a custom pill. Move to `HorizontalFloatingToolbar` and `VerticalFloatingToolbar` after a BOM with Material 3 1.5.0. | Less custom code, standard motion. | S after the BOM update | not done |
+| 21 | In landscape the "Not Secure" chip covers the top of the remote screen (for example the menu bar) | Show the chip for a few seconds after connect, then keep an open-lock icon on the strip that shows the chip again when tapped. | Gives back the top of the picture. It changes a security signal, so the owner must agree first. | S | not done |
 
 ## Gesture choices
 
