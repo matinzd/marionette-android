@@ -39,6 +39,8 @@ class KeystoreCipher(private val context: Context) : SecretCipher {
         return cipher.doFinal(sealed, IV_SIZE, sealed.size - IV_SIZE)
     }
 
+    /** Synchronized: two first uses at once would each make a key, and the second would replace the first. */
+    @Synchronized
     private fun key(protected: Boolean): SecretKey {
         val alias = if (protected) PROTECTED_ALIAS else ALIAS
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
