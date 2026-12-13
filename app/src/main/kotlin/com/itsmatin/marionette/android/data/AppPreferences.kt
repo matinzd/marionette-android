@@ -46,6 +46,10 @@ data class AppPreferences(
      * On by default here, unlike iOS: on a phone held sideways the bars take a tenth of the height.
      */
     val fullScreen: Boolean = true,
+    /** Where the control strip sits. */
+    val controlsEdge: ControlsEdge = ControlsEdge.AUTO,
+    /** The control strip is folded to a handle. */
+    val controlsCollapsed: Boolean = false,
 ) {
     companion object {
         val POINTER_SPEED_RANGE = 0.5f..2f
@@ -59,10 +63,18 @@ interface SessionChoices {
 
     suspend fun setFullScreen(on: Boolean)
 
+    suspend fun setControlsEdge(edge: ControlsEdge)
+
+    suspend fun setControlsCollapsed(collapsed: Boolean)
+
     object None : SessionChoices {
         override suspend fun setZoomMode(mode: ZoomMode) = Unit
 
         override suspend fun setFullScreen(on: Boolean) = Unit
+
+        override suspend fun setControlsEdge(edge: ControlsEdge) = Unit
+
+        override suspend fun setControlsCollapsed(collapsed: Boolean) = Unit
     }
 }
 
@@ -88,6 +100,14 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) : Ses
         dataStore.edit { it[FULL_SCREEN] = on }
     }
 
+    override suspend fun setControlsEdge(edge: ControlsEdge) {
+        dataStore.edit { it[CONTROLS_EDGE] = edge.raw }
+    }
+
+    override suspend fun setControlsCollapsed(collapsed: Boolean) {
+        dataStore.edit { it[CONTROLS_COLLAPSED] = collapsed }
+    }
+
     companion object {
         val INPUT_MODE = stringPreferencesKey("session.inputMode")
         val NATURAL_SCROLLING = booleanPreferencesKey("input.naturalScrolling")
@@ -95,6 +115,10 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) : Ses
         val CLIPBOARD_MODE = stringPreferencesKey("clipboard.mode")
         val ZOOM_MODE = stringPreferencesKey("session.zoomMode")
         val FULL_SCREEN = booleanPreferencesKey("session.fullScreen")
+        val CONTROLS_COLLAPSED = booleanPreferencesKey("session.controlsCollapsed")
+
+        /** Android only: iOS puts the strip at the bottom, or in the side strip of an iPhone Duo. */
+        val CONTROLS_EDGE = stringPreferencesKey("session.controlsEdge")
 
         /** Missing or unknown values fall back to the defaults; a speed out of range is clamped. */
         fun read(stored: Preferences): AppPreferences {
@@ -106,6 +130,8 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) : Ses
                 clipboardMode = ClipboardMode.of(stored[CLIPBOARD_MODE]),
                 zoomMode = ZoomMode.of(stored[ZOOM_MODE]),
                 fullScreen = stored[FULL_SCREEN] ?: defaults.fullScreen,
+                controlsEdge = ControlsEdge.of(stored[CONTROLS_EDGE]),
+                controlsCollapsed = stored[CONTROLS_COLLAPSED] ?: defaults.controlsCollapsed,
             )
         }
 

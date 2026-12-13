@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -86,7 +87,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itsmatin.marionette.android.R
-import com.itsmatin.marionette.android.ard.DisplayLayout
+import com.itsmatin.marionette.android.data.ControlsEdge
 import com.itsmatin.marionette.android.input.HardwareKeys
 import com.itsmatin.marionette.android.input.InputMode
 import com.itsmatin.marionette.android.input.Shortcut
@@ -167,8 +168,28 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
     // Counts requests to show the keyboard, so a second request after Back hid it shows it again.
     var keyboardRequests by remember { mutableIntStateOf(0) }
     val imeVisible = WindowInsets.isImeVisible
+    val keyboardUp = keyboardWanted && imeVisible
+    val toggleKeyboard: () -> Unit = {
+        if (keyboardUp) {
+            keyboardWanted = false
+        } else {
+            keyboardWanted = true
+            keyboardRequests++
+        }
+    }
+    val showsRemote = connected || state.status is SessionStatus.Reconnecting
+    var screenSize by remember { mutableStateOf(IntSize.Zero) }
+    val controlsEdge = state.controlsEdge.resolve(
+        screenSize.width.toFloat(),
+        screenSize.height.toFloat(),
+        state.viewport?.remoteWidth ?: 0,
+        state.viewport?.remoteHeight ?: 0,
+        keyboardUp,
+    )
+    // The docked strip has its own room, so it covers none of the remote screen.
+    val reserve = if (showsRemote && !keyboardUp && !state.controlsCollapsed) STRIP_RESERVE else 0.dp
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { screenSize = it }) {
         val viewport = state.viewport
         val cursorImage = remember(cursor) {
             cursor?.takeIf { it.width > 0 && it.height > 0 }?.let { shape ->
@@ -189,6 +210,12 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                 // Clear of the system bars, the cutout and the keyboard: what is typed stays in view,
                 // and the edges are not under the status bar or the gesture bar.
                 .windowInsetsPadding(WindowInsets.safeDrawing)
+                .absolutePadding(
+                    left = if (controlsEdge == ControlsEdge.LEFT) reserve else 0.dp,
+                    top = if (controlsEdge == ControlsEdge.TOP) reserve else 0.dp,
+                    right = if (controlsEdge == ControlsEdge.RIGHT) reserve else 0.dp,
+                    bottom = if (controlsEdge == ControlsEdge.BOTTOM) reserve else 0.dp,
+                )
                 // TalkBack cannot read a picture of a desktop; it can at least say what it is.
                 .semantics { contentDescription = screenLabel }
                 .onSizeChanged { viewModel.layout(it.width.toFloat(), it.height.toFloat()) }
@@ -284,28 +311,18 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                     is SessionStatus.Reconnecting, SessionStatus.Connected -> Unit
                 }
             }
-            if (state.status == SessionStatus.Connected || state.status is SessionStatus.Reconnecting) {
-                if (keyboardWanted && imeVisible) {
-                    KeyBar(
-                        modifiers = state.modifiers,
-                        onModifier = viewModel::tapModifier,
-                        onKey = viewModel::pressKey,
-                    )
-                }
-                ControlStrip(
-                    state = state,
-                    keyboardShown = keyboardWanted && imeVisible,
-                    onKeyboard = {
-                        if (keyboardWanted && imeVisible) {
-                            keyboardWanted = false
-                        } else {
-                            keyboardWanted = true
-                            keyboardRequests++
-                        }
-                    },
-                    viewModel = viewModel,
-                    onDisconnect = close,
+            if (showsRemote && keyboardUp) {
+                KeyBar(
+                    modifiers = state.modifiers,
+                    onModifier = viewModel::tapModifier,
+                    onKey = viewModel::pressKey,
                 )
+                KeyboardControls(state, viewModel, keyboardShown = true, onKeyboard = toggleKeyboard, onDisconnect = close)
+            }
+        }
+        if (showsRemote && !keyboardUp) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                DockedControls(state, controlsEdge, viewModel, onKeyboard = toggleKeyboard, onDisconnect = close)
             }
         }
 
@@ -450,168 +467,6 @@ private fun FailureCard(
             }
         }
     }
-}
-
-@Composable
-private fun ControlStrip(
-    state: SessionUiState,
-    keyboardShown: Boolean,
-    onKeyboard: () -> Unit,
-    viewModel: SessionViewModel,
-    onDisconnect: () -> Unit,
-) {
-    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-        // A floating pill of controls. (Material's floating toolbar needs a newer Material 3 than the BOM has.)
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shadowElevation = 6.dp,
-        ) {
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                IconToggleButton(checked = keyboardShown, onCheckedChange = { onKeyboard() }) {
-                    Icon(Icons.Filled.Keyboard, contentDescription = stringResource(R.string.keyboard))
-                }
-                val trackpad = state.inputMode == InputMode.TRACKPAD
-                IconButton(onClick = { viewModel.setInputMode(if (trackpad) InputMode.TOUCH else InputMode.TRACKPAD) }) {
-                    Icon(
-                        if (trackpad) Icons.Filled.Mouse else Icons.Filled.TouchApp,
-                        contentDescription = stringResource(if (trackpad) R.string.switch_to_touch else R.string.switch_to_trackpad),
-                    )
-                }
-                ZoomButton(state.viewport, onMode = viewModel::setZoomMode)
-                PasteMenu(state.hasLoginPassword, onPaste = viewModel::paste, onPassword = viewModel::typeLoginPassword)
-                ShortcutMenu(onShortcut = viewModel::shortcut)
-                MoreMenu(
-                    zoomMode = state.viewport?.mode,
-                    onZoom = viewModel::setZoomMode,
-                    displays = state.displays,
-                    onDisplay = viewModel::selectDisplay,
-                    fullScreen = state.fullScreen,
-                    onFullScreen = viewModel::setFullScreen,
-                    onDisconnect = onDisconnect,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PasteMenu(hasLoginPassword: Boolean, onPaste: () -> Unit, onPassword: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.ContentPaste, contentDescription = stringResource(R.string.paste))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.paste_from_device)) }, onClick = { open = false; onPaste() })
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.paste_login_password)) },
-                onClick = { open = false; onPassword() },
-                enabled = hasLoginPassword,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ShortcutMenu(onShortcut: (Shortcut) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.KeyboardCommandKey, contentDescription = stringResource(R.string.shortcuts))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Shortcut.Category.entries.forEachIndexed { index, category ->
-                if (index > 0) HorizontalDivider()
-                Text(
-                    stringResource(category.title),
-                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Shortcut.catalog.filter { it.category == category }.forEach { shortcut ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(shortcut.title)) },
-                        trailingIcon = { Text(shortcut.symbols, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        onClick = { open = false; onShortcut(shortcut) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MoreMenu(
-    zoomMode: ZoomMode?,
-    onZoom: (ZoomMode) -> Unit,
-    displays: DisplayLayout?,
-    onDisplay: (Long?) -> Unit,
-    fullScreen: Boolean,
-    onFullScreen: (Boolean) -> Unit,
-    onDisconnect: () -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for (mode in listOf(ZoomMode.FIT, ZoomMode.FILL, ZoomMode.ACTUAL_SIZE)) {
-                DisplayItem(stringResource(zoomModeName(mode)), zoomMode == mode) { open = false; onZoom(mode) }
-            }
-            HorizontalDivider()
-            DisplayItem(stringResource(R.string.full_screen), fullScreen) { open = false; onFullScreen(!fullScreen) }
-            if (displays != null) {
-                HorizontalDivider()
-                DisplayItem(stringResource(R.string.all_displays), displays.currentScreen == null) { open = false; onDisplay(null) }
-                displays.screens.forEachIndexed { index, screen ->
-                    DisplayItem(stringResource(R.string.display_number, index + 1), displays.currentScreen == screen.id) {
-                        open = false
-                        onDisplay(screen.id)
-                    }
-                }
-                HorizontalDivider()
-            }
-            DropdownMenuItem(text = { Text(stringResource(R.string.disconnect)) }, onClick = { open = false; onDisconnect() })
-        }
-    }
-}
-
-private fun zoomModeName(mode: ZoomMode) = when (mode) {
-    ZoomMode.FIT, ZoomMode.FREE -> R.string.scale_to_fit
-    ZoomMode.FILL -> R.string.fill_screen
-    ZoomMode.ACTUAL_SIZE -> R.string.actual_size
-}
-
-/** Steps through fit, fill and actual size. The glyph shows the mode now in use. */
-@Composable
-private fun ZoomButton(viewport: Viewport?, onMode: (ZoomMode) -> Unit) {
-    val mode = viewport?.mode ?: ZoomMode.FIT
-    val current = if (mode == ZoomMode.FREE) stringResource(R.string.zoom) else stringResource(zoomModeName(mode))
-    IconButton(
-        onClick = { viewport?.let { onMode(it.nextMode()) } },
-        modifier = Modifier.semantics { stateDescription = current },
-    ) {
-        Icon(
-            when (mode) {
-                ZoomMode.FIT -> Icons.Filled.FitScreen
-                ZoomMode.FILL -> Icons.Filled.Fullscreen
-                ZoomMode.ACTUAL_SIZE -> Icons.Filled.CropFree
-                ZoomMode.FREE -> Icons.Filled.ZoomIn
-            },
-            contentDescription = stringResource(R.string.zoom),
-        )
-    }
-}
-
-@Composable
-private fun DisplayItem(label: String, selected: Boolean, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label) },
-        trailingIcon = { if (selected) Icon(Icons.Filled.Check, contentDescription = null) },
-        onClick = onClick,
-    )
 }
 
 @Composable

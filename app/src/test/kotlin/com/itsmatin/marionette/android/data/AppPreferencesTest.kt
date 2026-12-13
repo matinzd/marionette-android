@@ -46,9 +46,14 @@ class AppPreferencesTest {
 
         repository.setZoomMode(ZoomMode.ACTUAL_SIZE)
         repository.setFullScreen(false)
+        repository.setControlsEdge(ControlsEdge.LEFT)
+        repository.setControlsCollapsed(true)
 
         assertEquals(
-            AppPreferences(InputMode.TRACKPAD, false, 0.5f, ClipboardMode.AUTOMATIC, ZoomMode.ACTUAL_SIZE, fullScreen = false),
+            AppPreferences(
+                InputMode.TRACKPAD, false, 0.5f, ClipboardMode.AUTOMATIC, ZoomMode.ACTUAL_SIZE,
+                fullScreen = false, controlsEdge = ControlsEdge.LEFT, controlsCollapsed = true,
+            ),
             repository.current(),
         )
         val raw = store.data.first()
@@ -56,6 +61,8 @@ class AppPreferencesTest {
         assertEquals("trackpad", raw[PreferencesRepository.INPUT_MODE])
         assertEquals("actualSize", raw[PreferencesRepository.ZOOM_MODE])
         assertEquals(false, raw[PreferencesRepository.FULL_SCREEN])
+        assertEquals("left", raw[PreferencesRepository.CONTROLS_EDGE])
+        assertEquals(true, raw[PreferencesRepository.CONTROLS_COLLAPSED])
 
         // A free zoom is not a choice to keep: the next session fits.
         repository.setZoomMode(ZoomMode.FREE)

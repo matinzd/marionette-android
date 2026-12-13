@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.itsmatin.marionette.android.ard.CursorShape
 import com.itsmatin.marionette.android.ard.DisplayLayout
 import com.itsmatin.marionette.android.data.AppPreferences
+import com.itsmatin.marionette.android.data.ControlsEdge
 import com.itsmatin.marionette.android.data.SessionChoices
 import com.itsmatin.marionette.android.data.Computer
 import com.itsmatin.marionette.android.data.ComputerConfig
@@ -106,6 +107,8 @@ data class SessionUiState(
     val passwordNotSaved: Boolean = false,
     /** The system bars are hidden while connected. */
     val fullScreen: Boolean = true,
+    val controlsEdge: ControlsEdge = ControlsEdge.AUTO,
+    val controlsCollapsed: Boolean = false,
 ) {
     val acceptsInput: Boolean get() = status == SessionStatus.Connected && computer?.config?.viewOnly != true
 }
@@ -189,7 +192,14 @@ class SessionViewModel(
             mapper.pointerSpeed = preferences.pointerSpeed
             mapper.mode = preferences.inputMode
             mapper.viewport = mapper.viewport.copy(mode = preferences.zoomMode)
-            _uiState.update { it.copy(inputMode = preferences.inputMode, fullScreen = preferences.fullScreen) }
+            _uiState.update {
+                it.copy(
+                    inputMode = preferences.inputMode,
+                    fullScreen = preferences.fullScreen,
+                    controlsEdge = preferences.controlsEdge,
+                    controlsCollapsed = preferences.controlsCollapsed,
+                )
+            }
             known.username = computer.config.username
             _uiState.update { it.copy(computer = computer, status = SessionStatus.Connecting) }
             if (computer.isDemo) connect() else loadPasswordAndConnect()
@@ -633,6 +643,18 @@ class SessionViewModel(
     fun setFullScreen(on: Boolean) {
         _uiState.update { it.copy(fullScreen = on) }
         viewModelScope.launch { choices.setFullScreen(on) }
+    }
+
+    /** Moves the control strip to [edge], for this and later sessions. */
+    fun setControlsEdge(edge: ControlsEdge) {
+        _uiState.update { it.copy(controlsEdge = edge) }
+        viewModelScope.launch { choices.setControlsEdge(edge) }
+    }
+
+    /** Folds the control strip to a handle, or unfolds it, for this and later sessions. */
+    fun setControlsCollapsed(collapsed: Boolean) {
+        _uiState.update { it.copy(controlsCollapsed = collapsed) }
+        viewModelScope.launch { choices.setControlsCollapsed(collapsed) }
     }
 
     fun setInputMode(mode: InputMode) {

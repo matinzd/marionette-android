@@ -85,6 +85,12 @@ default 5900, SSH port default 22. Name placeholder is the address.
 Session screen: the remote display fills the screen; the control strip floats at the bottom and can
 collapse to a handle that fades after 4 s. Full-screen toggle hides system bars (Android immersive
 mode). v1 keeps one open session at a time (see Open questions).
+*Android: the strip docks in its own space beside the picture rather than over it: by default a
+column at the side when the picture is letterboxed at the sides (a phone held sideways), else a row
+at the bottom. It can be dragged by its grip to any edge, or placed from More > Controls Position;
+the edge is kept as `session.controlsEdge` (`auto`, `bottom`, `top`, `left`, `right`). With the
+system keyboard up it is a row over the keyboard. Folded, it is a handle that fades after 4 s, but
+not while TalkBack is on. Full screen is on by default (see docs/UX.md).*
 
 ## 4. Data models and persistence
 
