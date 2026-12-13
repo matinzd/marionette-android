@@ -2,6 +2,7 @@ package com.itsmatin.marionette.android.ui.library
 
 import com.itsmatin.marionette.android.data.Computer
 import com.itsmatin.marionette.android.data.ComputerConfig
+import com.itsmatin.marionette.android.data.ThumbnailStore
 import com.itsmatin.marionette.android.discovery.DiscoveredComputer
 import com.itsmatin.marionette.android.data.inMemoryDatabase
 import com.itsmatin.marionette.android.data.testRepository
@@ -10,9 +11,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -20,6 +23,9 @@ import org.robolectric.RobolectricTestRunner
 class LibraryViewModelTest {
     @get:Rule
     val mainDispatcher = MainDispatcherRule()
+
+    @get:Rule
+    val folder = TemporaryFolder()
 
     private val db = inMemoryDatabase()
     private val repository = testRepository(db)
@@ -75,5 +81,18 @@ class LibraryViewModelTest {
         assertEquals(listOf("Kitchen iMac", "Pi"), computers.map { it.name })
         assertEquals(listOf(null, 5901), computers.map { it.config.port })
         assertEquals("192.168.1.31", computers[0].config.host)
+    }
+
+    @Test
+    fun thumbnailsAreShownAndGoWithTheirComputer() = runTest {
+        val store = ThumbnailStore(folder.newFolder("thumbnails"))
+        repository.add("Studio", ComputerConfig(host = "studio.local"))
+        store.file("id-1").writeBytes(byteArrayOf(1))
+        val viewModel = LibraryViewModel(repository, thumbnails = store)
+        assertEquals(store.file("id-1"), viewModel.uiState.first { !it.isLoading }.thumbnails["id-1"])
+
+        viewModel.delete("id-1")
+        store.version.first { it == 1L }
+        assertFalse(store.file("id-1").exists())
     }
 }

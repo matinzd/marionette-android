@@ -2,6 +2,7 @@ package com.itsmatin.marionette.android.ui.session
 
 import android.content.ClipData
 import android.content.ClipDescription
+import android.graphics.Bitmap
 import android.content.ClipboardManager
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -13,6 +14,7 @@ import com.itsmatin.marionette.android.data.Computer
 import com.itsmatin.marionette.android.data.ComputerConfig
 import com.itsmatin.marionette.android.data.ComputerRepository
 import com.itsmatin.marionette.android.data.SecretStore
+import com.itsmatin.marionette.android.data.ThumbnailStore
 import com.itsmatin.marionette.android.input.InputMode
 import com.itsmatin.marionette.android.input.KeyCode
 import com.itsmatin.marionette.android.input.KeyTranslator
@@ -110,6 +112,8 @@ class SessionViewModel(
     private val loadPreferences: suspend () -> AppPreferences = { AppPreferences() },
     /** Android 17's local network permission; asked only to explain a failure. */
     private val localNetworkAllowed: () -> Boolean = { true },
+    /** Keeps a reduced copy of the last frame as the computer's library thumbnail. */
+    private val saveThumbnail: (Bitmap) -> Unit = {},
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SessionUiState())
     val uiState: StateFlow<SessionUiState> = _uiState.asStateFlow()
@@ -396,6 +400,7 @@ class SessionViewModel(
     }
 
     private fun ended(reason: DisconnectReason) {
+        captureThumbnail()
         releaseHeldInput()
         if (reason == DisconnectReason.UserInitiated) return
         if (reason.isRecoverable && policy.attempts > 0) {
@@ -442,6 +447,7 @@ class SessionViewModel(
     }
 
     fun disconnect() {
+        if (connection != null) captureThumbnail()
         reconnectJob?.cancel()
         connectJob?.cancel()
         releaseHeldInput()
@@ -472,6 +478,18 @@ class SessionViewModel(
     override fun onCleared() {
         closeConnection()
         known.wipe()
+    }
+
+    /** The last frame becomes the library's picture of the computer, as in the iOS app. */
+    private fun captureThumbnail() {
+        val frame = _frame.value?.bitmap ?: return
+        val reduced = try {
+            ThumbnailStore.reduce(frame)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Could not copy the frame for a thumbnail", error)
+            return
+        }
+        saveThumbnail(reduced)
     }
 
     // endregion

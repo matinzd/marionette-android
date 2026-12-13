@@ -41,7 +41,7 @@ fun MainNavigation() {
         entryProvider = entryProvider {
             entry<LibraryKey> {
                 LibraryScreen(
-                    viewModel = viewModel { LibraryViewModel(computers, secrets::forget, Discovery(NsdServiceBrowser(context))) },
+                    viewModel = viewModel { LibraryViewModel(computers, secrets::forget, Discovery(NsdServiceBrowser(context)), context.app.thumbnails) },
                     onAdd = { backStack.add(EditorKey()) },
                     onEdit = { id -> backStack.add(EditorKey(id)) },
                     onConnect = { id -> backStack.add(SessionKey(id)) },
@@ -64,6 +64,7 @@ fun MainNavigation() {
                             key.computerId,
                             loadPreferences = preferences::current,
                             localNetworkAllowed = { LocalNetwork.isGranted(context) },
+                            saveThumbnail = { frame -> context.app.saveThumbnail(key.computerId, frame) },
                         )
                     },
                     onClose = { backStack.removeLastOrNull() },

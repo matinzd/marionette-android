@@ -8,14 +8,20 @@ import com.itsmatin.marionette.android.data.ComputerRepository
 import com.itsmatin.marionette.android.discovery.DiscoveredComputer
 import com.itsmatin.marionette.android.discovery.Discovery
 import com.itsmatin.marionette.android.discovery.DiscoveryEvent
+import com.itsmatin.marionette.android.data.ThumbnailStore
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class DiscoveryStatus {
     /** Not looking (not started, or the screen is not shown). */
@@ -33,6 +39,10 @@ data class LibraryUiState(
     val discovered: List<DiscoveredComputer> = emptyList(),
     /** Saved computers seen on the network by the current search. */
     val onlineIds: Set<String> = emptySet(),
+    /** Each computer's last frame, where one was kept. */
+    val thumbnails: Map<String, File> = emptyMap(),
+    /** Moves when a thumbnail file is written again under the same name. */
+    val thumbnailVersion: Long = 0,
     val discovery: DiscoveryStatus = DiscoveryStatus.IDLE,
 )
 
@@ -41,6 +51,7 @@ class LibraryViewModel(
     private val repository: ComputerRepository,
     private val forgetSecrets: suspend (String) -> Unit = {},
     private val discovery: Discovery? = null,
+    private val thumbnails: ThumbnailStore? = null,
     private val retryDelayMillis: Long = 2_000,
 ) : ViewModel() {
     private val found = MutableStateFlow<List<DiscoveredComputer>>(emptyList())
@@ -48,7 +59,13 @@ class LibraryViewModel(
     private var discoveryJob: Job? = null
 
     val uiState: StateFlow<LibraryUiState> =
-        combine(repository.computers, found, status) { computers, found, status -> state(computers, found, status) }
+        combine(repository.computers, found, status, thumbnails?.version ?: flowOf(0L)) { computers, found, status, version ->
+            state(computers, found, status).copy(
+                thumbnails = thumbnails?.let { store -> computers.mapNotNull { c -> store.existing(c.id)?.let { c.id to it } }.toMap() }.orEmpty(),
+                thumbnailVersion = version,
+            )
+        }
+            .flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
 
     fun duplicate(id: String) {
@@ -59,6 +76,7 @@ class LibraryViewModel(
         viewModelScope.launch {
             repository.delete(id)
             forgetSecrets(id)
+            thumbnails?.let { withContext(Dispatchers.IO) { it.delete(id) } }
         }
     }
 

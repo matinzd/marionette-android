@@ -1,6 +1,8 @@
 package com.itsmatin.marionette.android.ui.library
 
+import android.graphics.BitmapFactory
 import android.text.format.DateUtils
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -52,12 +54,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -78,6 +84,9 @@ import com.itsmatin.marionette.android.ui.LocalNetwork
 import com.itsmatin.marionette.android.ui.rememberLocalNetworkPermission
 import com.itsmatin.marionette.android.ui.theme.MarionetteTheme
 import com.itsmatin.marionette.android.vnc.HelpTopic
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun LibraryScreen(
@@ -177,6 +186,8 @@ internal fun LibraryScreen(
                 ComputerCard(
                     computer = computer,
                     isOnline = computer.id in state.onlineIds,
+                    thumbnail = state.thumbnails[computer.id],
+                    thumbnailVersion = state.thumbnailVersion,
                     onConnect = { onConnect(computer.id) },
                     onEdit = { onEdit(computer.id) },
                     onDuplicate = { onDuplicate(computer.id) },
@@ -265,15 +276,23 @@ private fun LocalNetworkOff(onAllow: () -> Unit, onOpenSettings: () -> Unit) {
     }
 }
 
-/** The last frame of a computer's screen, or a placeholder in the same shape. */
+/** The last frame of a computer's screen, or a placeholder in the same shape. Decorative for TalkBack. */
 @Composable
-private fun Thumbnail(modifier: Modifier = Modifier) {
+private fun Thumbnail(file: File? = null, version: Long = 0) {
+    val image by produceState<ImageBitmap?>(null, file, version) {
+        value = file?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }
+    }
     Surface(
-        modifier = modifier.fillMaxWidth().aspectRatio(16f / 10f),
+        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Computer, contentDescription = null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        val current = image
+        if (current != null) {
+            Image(current, contentDescription = null, contentScale = ContentScale.Crop)
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Computer, contentDescription = null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -283,6 +302,8 @@ private fun Thumbnail(modifier: Modifier = Modifier) {
 private fun ComputerCard(
     computer: Computer,
     isOnline: Boolean,
+    thumbnail: File?,
+    thumbnailVersion: Long,
     onConnect: () -> Unit,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
@@ -301,7 +322,7 @@ private fun ComputerCard(
                 onLongClick = { menuOpen = true },
             ),
     ) {
-        Thumbnail()
+        Thumbnail(thumbnail, thumbnailVersion)
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
