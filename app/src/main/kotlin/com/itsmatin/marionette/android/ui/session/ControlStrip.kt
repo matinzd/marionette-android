@@ -58,6 +58,7 @@ import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -105,6 +106,9 @@ fun BoxScope.DockedControls(
         ControlsHandle(edge, onShow = { viewModel.setControlsCollapsed(false) }, Modifier.align(alignment).padding(8.dp))
         return
     }
+    // A floating toolbar stays whole on screen: what does not fit on a narrow phone goes into More.
+    val length = with(LocalDensity.current) { (if (edge.isVertical) boxSize.height else boxSize.width).toDp() }
+    val fits = if (boxSize == IntSize.Zero) OPTIONAL_ITEMS else ((length - STRIP_FRAME) / STRIP_ITEM).toInt().coerceIn(0, OPTIONAL_ITEMS)
     var drag by remember(edge) { mutableStateOf(Offset.Zero) }
     var centre by remember { mutableStateOf(Offset.Zero) }
     val grip = Modifier.pointerInput(edge) {
@@ -129,6 +133,7 @@ fun BoxScope.DockedControls(
     ) {
         StripItems(
             vertical = edge.isVertical,
+            fits = fits,
             state = state,
             viewModel = viewModel,
             keyboardShown = false,
@@ -153,7 +158,7 @@ fun BoxScope.DockedControls(
 fun KeyboardControls(state: SessionUiState, viewModel: SessionViewModel, keyboardShown: Boolean, onKeyboard: () -> Unit, onDisconnect: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
         StripSurface(Modifier) {
-            StripItems(false, state, viewModel, keyboardShown, onKeyboard, onDisconnect, leading = {}, trailing = {})
+            StripItems(false, OPTIONAL_ITEMS, state, viewModel, keyboardShown, onKeyboard, onDisconnect, leading = {}, trailing = {})
         }
     }
 }
@@ -169,9 +174,19 @@ private fun StripSurface(modifier: Modifier, content: @Composable () -> Unit) {
     )
 }
 
+/** The buttons that may go into More when the strip is too short: keyboard, input mode, zoom, paste, shortcuts. */
+private const val OPTIONAL_ITEMS = 5
+
+private val STRIP_ITEM = 48.dp
+
+/** The grip, More and Hide, the pill's padding and its margin: what the strip needs besides the optional buttons. */
+private val STRIP_FRAME = STRIP_ITEM * 3 + 16.dp + 16.dp
+
+/** The strip's buttons; the first [fits] optional ones show, the rest are in More. */
 @Composable
 private fun StripItems(
     vertical: Boolean,
+    fits: Int,
     state: SessionUiState,
     viewModel: SessionViewModel,
     keyboardShown: Boolean,
@@ -180,22 +195,60 @@ private fun StripItems(
     leading: @Composable () -> Unit,
     trailing: @Composable () -> Unit,
 ) {
+    val trackpad = state.inputMode == InputMode.TRACKPAD
+    val toggleInputMode = { viewModel.setInputMode(if (trackpad) InputMode.TOUCH else InputMode.TRACKPAD) }
+    var shortcutsOpen by remember { mutableStateOf(false) }
     val items = @Composable {
         leading()
-        IconToggleButton(checked = keyboardShown, onCheckedChange = { onKeyboard() }) {
-            Icon(Icons.Filled.Keyboard, contentDescription = stringResource(R.string.keyboard))
+        if (fits > 0) {
+            IconToggleButton(checked = keyboardShown, onCheckedChange = { onKeyboard() }) {
+                Icon(Icons.Filled.Keyboard, contentDescription = stringResource(R.string.keyboard))
+            }
         }
-        val trackpad = state.inputMode == InputMode.TRACKPAD
-        IconButton(onClick = { viewModel.setInputMode(if (trackpad) InputMode.TOUCH else InputMode.TRACKPAD) }) {
-            Icon(
-                if (trackpad) Icons.Filled.Mouse else Icons.Filled.TouchApp,
-                contentDescription = stringResource(if (trackpad) R.string.switch_to_touch else R.string.switch_to_trackpad),
-            )
+        if (fits > 1) {
+            IconButton(onClick = toggleInputMode) {
+                Icon(
+                    if (trackpad) Icons.Filled.Mouse else Icons.Filled.TouchApp,
+                    contentDescription = stringResource(if (trackpad) R.string.switch_to_touch else R.string.switch_to_trackpad),
+                )
+            }
         }
-        ZoomButton(state.zoomMode, onNext = viewModel::nextZoomMode)
-        PasteMenu(state.hasLoginPassword, onPaste = viewModel::paste, onPassword = viewModel::typeLoginPassword)
-        ShortcutMenu(onShortcut = viewModel::shortcut)
+        if (fits > 2) ZoomButton(state.zoomMode, onNext = viewModel::nextZoomMode)
+        if (fits > 3) PasteMenu(state.hasLoginPassword, onPaste = viewModel::paste, onPassword = viewModel::typeLoginPassword)
+        if (fits > 4) {
+            Box {
+                IconButton(onClick = { shortcutsOpen = true }) {
+                    Icon(Icons.Filled.KeyboardCommandKey, contentDescription = stringResource(R.string.shortcuts))
+                }
+                ShortcutMenu(shortcutsOpen, onDismiss = { shortcutsOpen = false }, onShortcut = viewModel::shortcut)
+            }
+        }
         MoreMenu(
+            overflow = {
+                if (fits <= 0) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.keyboard)) }, onClick = { it(); onKeyboard() })
+                }
+                if (fits <= 1) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (trackpad) R.string.switch_to_touch else R.string.switch_to_trackpad)) },
+                        onClick = { it(); toggleInputMode() },
+                    )
+                }
+                // Zoom has its own place in More: the zoom modes below.
+                if (fits <= 3) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.paste_from_device)) }, onClick = { it(); viewModel.paste() })
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.paste_login_password)) },
+                        onClick = { it(); viewModel.typeLoginPassword() },
+                        enabled = state.hasLoginPassword,
+                    )
+                }
+                if (fits <= 4) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.shortcuts)) }, onClick = { it(); shortcutsOpen = true })
+                }
+                if (fits < OPTIONAL_ITEMS) HorizontalDivider()
+            },
+            shortcuts = { if (fits <= 4) ShortcutMenu(shortcutsOpen, onDismiss = { shortcutsOpen = false }, onShortcut = viewModel::shortcut) },
             zoomMode = state.zoomMode,
             onZoom = viewModel::setZoomMode,
             displays = state.displays,
@@ -208,7 +261,7 @@ private fun StripItems(
         )
         trailing()
     }
-    // Scrolls rather than clips where a short landscape screen or a large font leaves too little room.
+    // Scrolls rather than clips if a cutout or an odd window still leaves too little room.
     if (vertical) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp)) { items() }
     } else {
@@ -276,23 +329,17 @@ private fun PasteMenu(hasLoginPassword: Boolean, onPaste: () -> Unit, onPassword
 }
 
 @Composable
-private fun ShortcutMenu(onShortcut: (Shortcut) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.KeyboardCommandKey, contentDescription = stringResource(R.string.shortcuts))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Shortcut.Category.entries.forEachIndexed { index, category ->
-                if (index > 0) HorizontalDivider()
-                MenuHeading(stringResource(category.title))
-                Shortcut.catalog.filter { it.category == category }.forEach { shortcut ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(shortcut.title)) },
-                        trailingIcon = { Text(shortcut.symbols, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        onClick = { open = false; onShortcut(shortcut) },
-                    )
-                }
+private fun ShortcutMenu(open: Boolean, onDismiss: () -> Unit, onShortcut: (Shortcut) -> Unit) {
+    DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
+        Shortcut.Category.entries.forEachIndexed { index, category ->
+            if (index > 0) HorizontalDivider()
+            MenuHeading(stringResource(category.title))
+            Shortcut.catalog.filter { it.category == category }.forEach { shortcut ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(shortcut.title)) },
+                    trailingIcon = { Text(shortcut.symbols, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    onClick = { onDismiss(); onShortcut(shortcut) },
+                )
             }
         }
     }
@@ -300,6 +347,10 @@ private fun ShortcutMenu(onShortcut: (Shortcut) -> Unit) {
 
 @Composable
 private fun MoreMenu(
+    /** Strip buttons that did not fit; each item gets a way to close the menu. */
+    overflow: @Composable (close: () -> Unit) -> Unit,
+    /** The shortcut menu, anchored here when its button did not fit. */
+    shortcuts: @Composable () -> Unit,
     zoomMode: ZoomMode,
     onZoom: (ZoomMode) -> Unit,
     displays: DisplayLayout?,
@@ -315,7 +366,9 @@ private fun MoreMenu(
         IconButton(onClick = { open = true }) {
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
         }
+        shortcuts()
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            overflow { open = false }
             for (mode in listOf(ZoomMode.FIT, ZoomMode.FILL, ZoomMode.ACTUAL_SIZE)) {
                 DisplayItem(stringResource(zoomModeName(mode)), zoomMode == mode) { open = false; onZoom(mode) }
             }
