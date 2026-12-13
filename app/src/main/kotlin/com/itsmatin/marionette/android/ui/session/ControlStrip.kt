@@ -42,6 +42,8 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.VerticalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
@@ -97,13 +99,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapNotNull
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/** Room the docked strip takes from the remote screen: a 48dp button, the pill's padding and a margin. */
+/** Room the docked strip takes from the remote screen: the floating toolbar (64dp) and its margin. */
 val STRIP_RESERVE = 72.dp
 
 /**
- * The session's controls on [edge] of a full-size box: a pill that can be dragged by its grip to
- * another edge and folded to a handle. (Material's floating toolbar needs a newer Material 3 than
- * the BOM has, so this is a Surface of icon buttons.)
+ * The session's controls on [edge] of a full-size box: a Material floating toolbar that can be
+ * dragged by its grip to another edge and folded to a handle.
  */
 @Composable
 fun BoxScope.DockedControls(
@@ -148,34 +149,28 @@ fun BoxScope.DockedControls(
             drag += amount
         }
     }
-    StripSurface(
-        Modifier
+    StripToolbar(
+        vertical = edge.isVertical,
+        modifier = Modifier
             .align(alignment)
             .padding(8.dp)
             .offset { IntOffset(drag.x.roundToInt(), drag.y.roundToInt()) },
+        leading = {
+            // At a side edge the grip is in the system Back gesture's zone: a drag here moves the strip.
+            Box(
+                grip.systemGestureExclusion().size(48.dp).onGloballyPositioned { gripCentre = it.boundsInWindow().center - boxOrigin },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.DragIndicator, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        trailing = {
+            IconButton(onClick = { viewModel.setControlsCollapsed(true) }) {
+                EdgeArrow(edge, stringResource(R.string.hide_controls))
+            }
+        },
     ) {
-        StripItems(
-            vertical = edge.isVertical,
-            fits = fits,
-            state = state,
-            viewModel = viewModel,
-            keyboardShown = false,
-            onKeyboard = onKeyboard,
-            onDisconnect = onDisconnect,
-            leading = {
-                // At a side edge the grip is in the system Back gesture's zone: a drag here moves the strip.
-                Box(
-                    grip.systemGestureExclusion().size(48.dp).onGloballyPositioned { gripCentre = it.boundsInWindow().center - boxOrigin },
-                    contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.DragIndicator, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            },
-            trailing = {
-                IconButton(onClick = { viewModel.setControlsCollapsed(true) }) {
-                    EdgeArrow(edge, stringResource(R.string.hide_controls))
-                }
-            },
-        )
+        StripItems(fits, state, viewModel, keyboardShown = false, onKeyboard = onKeyboard, onDisconnect = onDisconnect)
     }
 }
 
@@ -190,124 +185,141 @@ fun KeyboardControls(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.padding(8.dp), contentAlignment = Alignment.Center) {
-        StripSurface(Modifier) {
-            StripItems(false, OPTIONAL_ITEMS, state, viewModel, keyboardShown, onKeyboard, onDisconnect, leading = {}, trailing = {})
+        StripToolbar(vertical = false, Modifier) {
+            StripItems(OPTIONAL_ITEMS, state, viewModel, keyboardShown, onKeyboard, onDisconnect)
         }
     }
 }
 
+/**
+ * Material's floating toolbar, always expanded: folding is the strip's own handle. [leading] and
+ * [trailing] (the grip and Hide) always show; the items between them scroll rather than clip if a
+ * cutout or an odd window still leaves too little room. The slots are given even when empty: with
+ * no leading or trailing content the toolbar pads its middle to balance it, which here, with a
+ * scrolling middle, made the strip far taller than 64dp.
+ */
 @Composable
-private fun StripSurface(modifier: Modifier, content: @Composable () -> Unit) {
-    Surface(
-        modifier,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = 6.dp,
-        content = content,
-    )
+private fun StripToolbar(
+    vertical: Boolean,
+    modifier: Modifier,
+    leading: @Composable () -> Unit = {},
+    trailing: @Composable () -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    if (vertical) {
+        VerticalFloatingToolbar(
+            expanded = true,
+            modifier,
+            leadingContent = { leading() },
+            trailingContent = { trailing() },
+            expandedShadowElevation = STRIP_ELEVATION,
+        ) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { content() }
+        }
+    } else {
+        HorizontalFloatingToolbar(
+            expanded = true,
+            modifier,
+            leadingContent = { leading() },
+            trailingContent = { trailing() },
+            expandedShadowElevation = STRIP_ELEVATION,
+        ) {
+            Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) { content() }
+        }
+    }
 }
+
+/** It floats over a black surround as much as over the picture: a shadow keeps its outline. */
+private val STRIP_ELEVATION = 6.dp
 
 /** The buttons that may go into More when the strip is too short: keyboard, input mode, zoom, paste, shortcuts. */
 private const val OPTIONAL_ITEMS = 5
 
 private val STRIP_ITEM = 48.dp
 
-/** The grip, More and Hide, the pill's padding and its margin: what the strip needs besides the optional buttons. */
+/** The grip, More and Hide, the toolbar's padding and its margin: what the strip needs besides the optional buttons. */
 private val STRIP_FRAME = STRIP_ITEM * 3 + 16.dp + 16.dp
 
 /** The strip's buttons; the first [fits] optional ones show, the rest are in More. */
 @Composable
 private fun StripItems(
-    vertical: Boolean,
     fits: Int,
     state: SessionUiState,
     viewModel: SessionViewModel,
     keyboardShown: Boolean,
     onKeyboard: () -> Unit,
     onDisconnect: () -> Unit,
-    leading: @Composable () -> Unit,
-    trailing: @Composable () -> Unit,
 ) {
     val trackpad = state.inputMode == InputMode.TRACKPAD
     val toggleInputMode = { viewModel.setInputMode(if (trackpad) InputMode.TOUCH else InputMode.TRACKPAD) }
     var shortcutsOpen by remember { mutableStateOf(false) }
     var securityDetails by remember { mutableStateOf(false) }
-    val items = @Composable {
-        leading()
-        // Comes in as the "Not Secure" banner goes, and stays: the warning without covering the picture.
-        AnimatedVisibility(state.isNotSecure && !state.notSecureBanner, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-            IconButton(onClick = { securityDetails = true }) {
-                Icon(Icons.Filled.LockOpen, contentDescription = stringResource(R.string.not_secure), tint = MaterialTheme.colorScheme.error)
-            }
+    // Comes in as the "Not Secure" banner goes, and stays: the warning without covering the picture.
+    AnimatedVisibility(state.isNotSecure && !state.notSecureBanner, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+        IconButton(onClick = { securityDetails = true }) {
+            Icon(Icons.Filled.LockOpen, contentDescription = stringResource(R.string.not_secure), tint = MaterialTheme.colorScheme.error)
         }
-        if (fits > 0) {
-            IconToggleButton(checked = keyboardShown, onCheckedChange = { onKeyboard() }) {
-                Icon(Icons.Filled.Keyboard, contentDescription = stringResource(R.string.keyboard))
-            }
+    }
+    if (fits > 0) {
+        IconToggleButton(checked = keyboardShown, onCheckedChange = { onKeyboard() }) {
+            Icon(Icons.Filled.Keyboard, contentDescription = stringResource(R.string.keyboard))
         }
-        if (fits > 1) {
-            IconButton(onClick = toggleInputMode) {
-                Icon(
-                    if (trackpad) Icons.Filled.Mouse else Icons.Filled.TouchApp,
-                    contentDescription = stringResource(if (trackpad) R.string.switch_to_touch else R.string.switch_to_trackpad),
+    }
+    if (fits > 1) {
+        IconButton(onClick = toggleInputMode) {
+            Icon(
+                if (trackpad) Icons.Filled.Mouse else Icons.Filled.TouchApp,
+                contentDescription = stringResource(if (trackpad) R.string.switch_to_touch else R.string.switch_to_trackpad),
+            )
+        }
+    }
+    if (fits > 2) ZoomButton(state.zoomMode, onNext = viewModel::nextZoomMode)
+    if (fits > 3) PasteMenu(state.hasLoginPassword, onPaste = viewModel::paste, onPassword = viewModel::typeLoginPassword)
+    if (fits > 4) {
+        Box {
+            IconButton(onClick = { shortcutsOpen = true }) {
+                Icon(Icons.Filled.KeyboardCommandKey, contentDescription = stringResource(R.string.shortcuts))
+            }
+            ShortcutMenu(shortcutsOpen, onDismiss = { shortcutsOpen = false }, onShortcut = viewModel::shortcut)
+        }
+    }
+    MoreMenu(
+        overflow = {
+            if (fits <= 0) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.keyboard)) }, onClick = { it(); onKeyboard() })
+            }
+            if (fits <= 1) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (trackpad) R.string.switch_to_touch else R.string.switch_to_trackpad)) },
+                    onClick = { it(); toggleInputMode() },
                 )
             }
-        }
-        if (fits > 2) ZoomButton(state.zoomMode, onNext = viewModel::nextZoomMode)
-        if (fits > 3) PasteMenu(state.hasLoginPassword, onPaste = viewModel::paste, onPassword = viewModel::typeLoginPassword)
-        if (fits > 4) {
-            Box {
-                IconButton(onClick = { shortcutsOpen = true }) {
-                    Icon(Icons.Filled.KeyboardCommandKey, contentDescription = stringResource(R.string.shortcuts))
-                }
-                ShortcutMenu(shortcutsOpen, onDismiss = { shortcutsOpen = false }, onShortcut = viewModel::shortcut)
+            // Zoom has its own place in More: the zoom modes below.
+            if (fits <= 3) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.paste_from_device)) }, onClick = { it(); viewModel.paste() })
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.paste_login_password)) },
+                    onClick = { it(); viewModel.typeLoginPassword() },
+                    enabled = state.hasLoginPassword,
+                )
             }
-        }
-        MoreMenu(
-            overflow = {
-                if (fits <= 0) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.keyboard)) }, onClick = { it(); onKeyboard() })
-                }
-                if (fits <= 1) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (trackpad) R.string.switch_to_touch else R.string.switch_to_trackpad)) },
-                        onClick = { it(); toggleInputMode() },
-                    )
-                }
-                // Zoom has its own place in More: the zoom modes below.
-                if (fits <= 3) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.paste_from_device)) }, onClick = { it(); viewModel.paste() })
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.paste_login_password)) },
-                        onClick = { it(); viewModel.typeLoginPassword() },
-                        enabled = state.hasLoginPassword,
-                    )
-                }
-                if (fits <= 4) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.shortcuts)) }, onClick = { it(); shortcutsOpen = true })
-                }
-                if (fits < OPTIONAL_ITEMS) HorizontalDivider()
-            },
-            shortcuts = { if (fits <= 4) ShortcutMenu(shortcutsOpen, onDismiss = { shortcutsOpen = false }, onShortcut = viewModel::shortcut) },
-            zoomMode = state.zoomMode,
-            onZoom = viewModel::setZoomMode,
-            displays = state.displays,
-            onDisplay = viewModel::selectDisplay,
-            fullScreen = state.fullScreen,
-            onFullScreen = viewModel::setFullScreen,
-            controlsEdge = state.controlsEdge,
-            onControlsEdge = viewModel::setControlsEdge,
-            onDisconnect = onDisconnect,
-        )
-        trailing()
-    }
+            if (fits <= 4) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.shortcuts)) }, onClick = { it(); shortcutsOpen = true })
+            }
+            if (fits < OPTIONAL_ITEMS) HorizontalDivider()
+        },
+        shortcuts = { if (fits <= 4) ShortcutMenu(shortcutsOpen, onDismiss = { shortcutsOpen = false }, onShortcut = viewModel::shortcut) },
+        zoomMode = state.zoomMode,
+        onZoom = viewModel::setZoomMode,
+        displays = state.displays,
+        onDisplay = viewModel::selectDisplay,
+        fullScreen = state.fullScreen,
+        onFullScreen = viewModel::setFullScreen,
+        controlsEdge = state.controlsEdge,
+        onControlsEdge = viewModel::setControlsEdge,
+        onDisconnect = onDisconnect,
+    )
     if (securityDetails && state.isNotSecure) NotSecureDialog(onDismiss = { securityDetails = false })
-    // Scrolls rather than clips if a cutout or an odd window still leaves too little room.
-    if (vertical) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp)) { items() }
-    } else {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp)) { items() }
-    }
 }
 
 /** What "Not Secure" means, from the strip's open lock. The banner it replaces had no actions either. */
