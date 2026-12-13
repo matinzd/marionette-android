@@ -48,4 +48,4 @@ target_link_libraries(vncclient PUBLIC ZLIB::ZLIB)
 add_library(marionette_vnc SHARED vnc_jni.c)
 # Only the JNIEXPORT functions are exported.
 target_compile_options(marionette_vnc PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
-target_link_libraries(marionette_vnc PRIVATE vncclient log)
+target_link_libraries(marionette_vnc PRIVATE vncclient jnigraphics log)
