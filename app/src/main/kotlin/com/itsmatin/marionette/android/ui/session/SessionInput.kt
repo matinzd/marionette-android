@@ -329,7 +329,8 @@ fun SignInDialog(
 ) {
     val request = prompt.request
     var username by rememberSaveable(request) { mutableStateOf(prompt.username) }
-    var password by rememberSaveable(request) { mutableStateOf("") }
+    // Not saveable: saved state goes to the system process and may be written to disk.
+    var password by remember(request) { mutableStateOf("") }
     var remember by rememberSaveable { mutableStateOf(true) }
     val ready = password.isNotEmpty() && (!request.needsUsername || username.isNotBlank())
     AlertDialog(
