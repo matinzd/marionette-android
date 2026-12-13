@@ -1,61 +1,424 @@
 package com.itsmatin.marionette.android.ui.session
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardCommandKey
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itsmatin.marionette.android.R
-import com.itsmatin.marionette.android.vnc.VncClient
+import com.itsmatin.marionette.android.input.InputMode
+import com.itsmatin.marionette.android.input.Shortcut
+import com.itsmatin.marionette.android.ui.DeviceUnlock
+import com.itsmatin.marionette.android.vnc.ConnectionFailure
+import com.itsmatin.marionette.android.vnc.DisconnectReason
+import com.itsmatin.marionette.android.vnc.RecoveryAction
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SessionScreen(viewModel: SessionViewModel, onDisconnect: () -> Unit) {
+fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (String) -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    // Creating and freeing a native client checks the JNI bridge on a real device.
-    val engineVersion = remember { VncClient().use { VncClient.libraryVersion } }
+    val frame by viewModel.frame.collectAsStateWithLifecycle()
+    val close = {
+        viewModel.disconnect()
+        onClose()
+    }
+    BackHandler(onBack = close)
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onBackground() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onForeground() }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(state.computer?.displayName.orEmpty()) },
-                navigationIcon = {
-                    IconButton(onClick = onDisconnect) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.disconnect))
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
+    val context = LocalContext.current
+    val unlockTitle = stringResource(R.string.unlock_title)
+    LaunchedEffect(state.needsUnlock) {
+        if (state.needsUnlock) DeviceUnlock.request(context, unlockTitle, viewModel::unlocked)
+    }
+
+    var keyboardWanted by rememberSaveable { mutableStateOf(false) }
+    // Counts requests to show the keyboard, so a second request after Back hid it shows it again.
+    var keyboardRequests by remember { mutableIntStateOf(0) }
+    val imeVisible = WindowInsets.isImeVisible
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        val current = frame
+        val viewport = state.viewport
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onSizeChanged { viewModel.layout(it.width.toFloat(), it.height.toFloat()) }
+                .remoteGestures(viewModel),
         ) {
-            Text(stringResource(R.string.session_placeholder), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(R.string.session_engine, engineVersion),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (current != null && viewport != null) {
+                Canvas(Modifier.fillMaxSize()) {
+                    // A new Frame arrives with every update, so reading it here redraws.
+                    current.version
+                    drawImage(
+                        current.bitmap.asImageBitmap(),
+                        dstOffset = IntOffset(viewport.offset.x.roundToInt(), viewport.offset.y.roundToInt()),
+                        dstSize = IntSize(viewport.contentWidth.roundToInt(), viewport.contentHeight.roundToInt()),
+                        filterQuality = if (viewport.scale < 1f) FilterQuality.Low else FilterQuality.None,
+                    )
+                }
+            }
+        }
+
+        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+            StatusBanner(state)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (val status = state.status) {
+                    SessionStatus.Loading, SessionStatus.Connecting -> if (state.passwordPrompt == null) {
+                        ConnectingCard(state.computer?.displayName.orEmpty(), onCancel = close)
+                    }
+                    is SessionStatus.Failed -> FailureCard(
+                        title = failureTitle(status.failure),
+                        message = failureMessage(status.failure, state.computer?.config?.host.orEmpty()),
+                        actions = status.failure.recoveryActions,
+                        onAction = { action ->
+                            when (action) {
+                                RecoveryAction.RETRY -> viewModel.retry()
+                                RecoveryAction.EDIT_CONNECTION, RecoveryAction.EDIT_CREDENTIALS -> {
+                                    viewModel.disconnect()
+                                    state.computer?.let { onEdit(it.id) }
+                                }
+                            }
+                        },
+                        onClose = close,
+                    )
+                    is SessionStatus.Ended -> FailureCard(
+                        title = endTitle(status.reason),
+                        message = endMessage(status.reason),
+                        actions = listOf(RecoveryAction.RETRY),
+                        retryLabel = stringResource(R.string.reconnect),
+                        onAction = { viewModel.retry() },
+                        onClose = close,
+                    )
+                    SessionStatus.Missing -> FailureCard(
+                        title = stringResource(R.string.computer_missing),
+                        message = "",
+                        actions = emptyList(),
+                        onAction = {},
+                        onClose = close,
+                    )
+                    is SessionStatus.Reconnecting, SessionStatus.Connected -> Unit
+                }
+            }
+            if (state.status == SessionStatus.Connected || state.status is SessionStatus.Reconnecting) {
+                if (keyboardWanted && imeVisible) {
+                    KeyBar(
+                        modifiers = state.modifiers,
+                        onModifier = viewModel::tapModifier,
+                        onKey = viewModel::pressKey,
+                    )
+                }
+                ControlStrip(
+                    state = state,
+                    keyboardShown = keyboardWanted && imeVisible,
+                    onKeyboard = {
+                        if (keyboardWanted && imeVisible) {
+                            keyboardWanted = false
+                        } else {
+                            keyboardWanted = true
+                            keyboardRequests++
+                        }
+                    },
+                    viewModel = viewModel,
+                    onDisconnect = close,
+                )
+            }
+        }
+
+        // The system keyboard types into this invisible field (see KeyboardInput).
+        KeyboardInput(
+            visible = keyboardWanted,
+            requests = keyboardRequests,
+            onHidden = { keyboardWanted = false },
+            onText = viewModel::typeText,
+            onDelete = viewModel::deleteBackward,
+            onKey = viewModel::pressKey,
+        )
+
+        state.passwordPrompt?.let { prompt ->
+            PasswordDialog(
+                computerName = state.computer?.displayName.orEmpty(),
+                rejected = prompt.rejected,
+                onSubmit = viewModel::submitPassword,
+                onCancel = viewModel::cancelPassword,
             )
-            Button(onClick = onDisconnect) { Text(stringResource(R.string.disconnect)) }
         }
     }
 }
+
+@Composable
+private fun StatusBanner(state: SessionUiState) {
+    Row(
+        Modifier.fillMaxWidth().padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        val status = state.status
+        if (status is SessionStatus.Reconnecting) {
+            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.inverseSurface) {
+                Text(
+                    stringResource(R.string.reconnecting, status.attempt, status.of),
+                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+        if (status == SessionStatus.Connected) {
+            // Plain VNC is never encrypted (docs/SPEC.md, MVP item 5).
+            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.LockOpen, contentDescription = null, Modifier.size(16.dp))
+                    Text(stringResource(R.string.not_secure), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxCard(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Card(Modifier.widthIn(max = 420.dp)) { content() }
+    }
+}
+
+@Composable
+private fun ConnectingCard(name: String, onCancel: () -> Unit) = BoxCard {
+    Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        CircularProgressIndicator()
+        Text(stringResource(R.string.connecting_to, name), style = MaterialTheme.typography.titleMedium)
+        TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+    }
+}
+
+@Composable
+private fun FailureCard(
+    title: String,
+    message: String,
+    actions: List<RecoveryAction>,
+    onAction: (RecoveryAction) -> Unit,
+    onClose: () -> Unit,
+    retryLabel: String = stringResource(R.string.retry),
+) = BoxCard {
+    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge)
+        if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+            actions.forEachIndexed { index, action ->
+                val label = when (action) {
+                    RecoveryAction.RETRY -> retryLabel
+                    RecoveryAction.EDIT_CONNECTION -> stringResource(R.string.edit_connection)
+                    RecoveryAction.EDIT_CREDENTIALS -> stringResource(R.string.edit_credentials)
+                }
+                if (index == 0) {
+                    Button(onClick = { onAction(action) }) { Text(label) }
+                } else {
+                    OutlinedButton(onClick = { onAction(action) }) { Text(label) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlStrip(
+    state: SessionUiState,
+    keyboardShown: Boolean,
+    onKeyboard: () -> Unit,
+    viewModel: SessionViewModel,
+    onDisconnect: () -> Unit,
+) {
+    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+        // A floating pill of controls. (Material's floating toolbar needs a newer Material 3 than the BOM has.)
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shadowElevation = 6.dp,
+        ) {
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                IconToggleButton(checked = keyboardShown, onCheckedChange = { onKeyboard() }) {
+                    Icon(Icons.Filled.Keyboard, contentDescription = stringResource(R.string.keyboard))
+                }
+                val trackpad = state.inputMode == InputMode.TRACKPAD
+                IconButton(onClick = { viewModel.setInputMode(if (trackpad) InputMode.TOUCH else InputMode.TRACKPAD) }) {
+                    Icon(
+                        if (trackpad) Icons.Filled.Mouse else Icons.Filled.TouchApp,
+                        contentDescription = stringResource(if (trackpad) R.string.switch_to_touch else R.string.switch_to_trackpad),
+                    )
+                }
+                PasteMenu(state.hasLoginPassword, onPaste = viewModel::paste, onPassword = viewModel::typeLoginPassword)
+                ShortcutMenu(onShortcut = viewModel::shortcut)
+                MoreMenu(
+                    actualSize = (state.viewport?.zoom ?: 1f) > 1f,
+                    onZoom = viewModel::setZoom,
+                    onDisconnect = onDisconnect,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PasteMenu(hasLoginPassword: Boolean, onPaste: () -> Unit, onPassword: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.ContentPaste, contentDescription = stringResource(R.string.paste))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.paste_from_device)) }, onClick = { open = false; onPaste() })
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.paste_login_password)) },
+                onClick = { open = false; onPassword() },
+                enabled = hasLoginPassword,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShortcutMenu(onShortcut: (Shortcut) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.KeyboardCommandKey, contentDescription = stringResource(R.string.shortcuts))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Shortcut.Category.entries.forEachIndexed { index, category ->
+                if (index > 0) HorizontalDivider()
+                Text(
+                    stringResource(category.title),
+                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Shortcut.catalog.filter { it.category == category }.forEach { shortcut ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(shortcut.title)) },
+                        trailingIcon = { Text(shortcut.symbols, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        onClick = { open = false; onShortcut(shortcut) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreMenu(actualSize: Boolean, onZoom: (Boolean) -> Unit, onDisconnect: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(if (actualSize) R.string.scale_to_fit else R.string.actual_size)) },
+                onClick = { open = false; onZoom(!actualSize) },
+            )
+            DropdownMenuItem(text = { Text(stringResource(R.string.disconnect)) }, onClick = { open = false; onDisconnect() })
+        }
+    }
+}
+
+@Composable
+private fun failureTitle(failure: ConnectionFailure): String = stringResource(
+    when (failure) {
+        is ConnectionFailure.Unreachable -> R.string.failure_unreachable_title
+        ConnectionFailure.TimedOut -> R.string.failure_timed_out_title
+        is ConnectionFailure.AuthenticationFailed -> R.string.failure_auth_title
+        is ConnectionFailure.PermissionDenied -> R.string.failure_denied_title
+        is ConnectionFailure.UnsupportedServer -> R.string.failure_unsupported_title
+        is ConnectionFailure.Busy -> R.string.failure_busy_title
+        ConnectionFailure.Cancelled -> R.string.cancel
+    },
+)
+
+@Composable
+private fun failureMessage(failure: ConnectionFailure, host: String): String = when (failure) {
+    is ConnectionFailure.Unreachable -> withDetail(stringResource(R.string.failure_unreachable, host), failure.detail)
+    ConnectionFailure.TimedOut -> stringResource(R.string.failure_timed_out)
+    is ConnectionFailure.AuthenticationFailed -> failure.detail ?: stringResource(R.string.failure_auth)
+    is ConnectionFailure.PermissionDenied -> failure.detail ?: stringResource(R.string.failure_denied)
+    is ConnectionFailure.UnsupportedServer -> failure.detail ?: stringResource(R.string.failure_unsupported)
+    is ConnectionFailure.Busy -> failure.detail
+    ConnectionFailure.Cancelled -> ""
+}
+
+@Composable
+private fun endTitle(reason: DisconnectReason): String = stringResource(
+    when (reason) {
+        is DisconnectReason.RemoteClosed, DisconnectReason.UserInitiated -> R.string.ended_remote_title
+        is DisconnectReason.ConnectionLost -> R.string.ended_lost_title
+        is DisconnectReason.ProtocolViolation -> R.string.ended_protocol_title
+    },
+)
+
+@Composable
+private fun endMessage(reason: DisconnectReason): String = when (reason) {
+    is DisconnectReason.RemoteClosed -> reason.detail ?: stringResource(R.string.ended_remote)
+    DisconnectReason.UserInitiated -> stringResource(R.string.ended_remote)
+    is DisconnectReason.ConnectionLost -> withDetail(stringResource(R.string.ended_lost), reason.detail)
+    is DisconnectReason.ProtocolViolation -> withDetail(stringResource(R.string.ended_protocol), reason.detail)
+}
+
+@Composable
+private fun withDetail(message: String, detail: String?): String =
+    if (detail.isNullOrBlank()) message else stringResource(R.string.failure_detail, message, detail)

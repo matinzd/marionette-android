@@ -31,6 +31,12 @@ class ComputerRepository(
 
     suspend fun delete(id: String) = dao.delete(id)
 
+    /** Notes a session that reached the computer, for the library card. */
+    suspend fun markConnected(id: String, mode: String) {
+        val computer = get(id) ?: return
+        update(computer.copy(lastConnected = clock(), lastMode = mode))
+    }
+
     companion object {
         internal val json = Json {
             ignoreUnknownKeys = true

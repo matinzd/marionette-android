@@ -41,9 +41,29 @@ What the built-in crypto cannot do (its MD5, AES and Diffie-Hellman functions fa
 
 LibVNCClient picks the first security type the server offers that it can handle. Without TLS it
 never picks VeNCrypt or Anonymous TLS. It does pick Apple DH (30) or MSLogon II whenever the client
-has a `GetCredential` callback, and those logins then fail here. So the session code must not set
-`GetCredential`, or must limit the client to None and VNC Authentication with
-`SetClientAuthSchemes`.
+has a `GetCredential` callback, and those logins then fail here. So `vnc_jni.c` does not set
+`GetCredential`, and limits the client to None and VNC Authentication with `SetClientAuthSchemes`.
+
+## The JNI bridge (`vnc_jni.c`)
+
+Kept small on purpose; everything that can be decided in Kotlin is (`vnc/VncConnection.kt`).
+
+- **Socket.** Kotlin opens the TCP connection and passes a duplicate descriptor. LibVNCClient is
+  told it is already connected (`listenSpecified`) and closes it on cleanup. Kotlin cancels a
+  handshake by shutting its socket down.
+- **One thread.** Connect, the wait-and-handle loop and every send run on the session thread, in
+  JNI calls from it. Callbacks use the `JNIEnv` of the current call; no thread is attached.
+- **Pixels.** LibVNCClient's default 32-bit format is R, G, B, X in memory, the layout of an
+  `RGBA_8888` Bitmap. At the end of each update the changed area is copied into the Bitmap with
+  alpha forced to 255 (`jnigraphics`).
+- **Errors.** Why a handshake failed is only in LibVNCClient's log lines; their format strings are
+  matched, as the iOS shim does, and kept per thread.
+- **Text.** Clipboard text, the desktop name and reasons cross as `byte[]` (Kotlin decodes them).
+  The password arrives as `byte[]` and is wiped after use. Nothing secret is logged.
+- **Clipboard.** Classic cut text only. Setting `GotXCutTextUTF8` would announce the extended
+  clipboard, of which LibVNCClient handles only Provide, so servers that send Notify would never
+  deliver. The extended clipboard (UTF-8, as the iOS shim does it) is a later step.
+- **Encodings.** `copyrect zrle zlib hextile raw`. The server draws the pointer into the framebuffer.
 
 To add them later, build OpenSSL 3 for the two ABIs (the iOS app builds it from a pinned
 submodule) and switch `crypto_included.c`, `d3des.c`, `sha1.c` and `tls_none.c` to

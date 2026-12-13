@@ -1,5 +1,6 @@
 package com.itsmatin.marionette.android
 
+import android.content.ClipboardManager
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -18,7 +19,9 @@ import com.itsmatin.marionette.android.ui.session.SessionViewModel
 @Composable
 fun MainNavigation() {
     val backStack = rememberNavBackStack(LibraryKey)
-    val computers = LocalContext.current.app.computers
+    val context = LocalContext.current
+    val computers = context.app.computers
+    val secrets = context.app.secrets
 
     NavDisplay(
         backStack = backStack,
@@ -31,7 +34,7 @@ fun MainNavigation() {
         entryProvider = entryProvider {
             entry<LibraryKey> {
                 LibraryScreen(
-                    viewModel = viewModel { LibraryViewModel(computers) },
+                    viewModel = viewModel { LibraryViewModel(computers, secrets::forget) },
                     onAdd = { backStack.add(EditorKey()) },
                     onEdit = { id -> backStack.add(EditorKey(id)) },
                     onConnect = { id -> backStack.add(SessionKey(id)) },
@@ -39,14 +42,20 @@ fun MainNavigation() {
             }
             entry<EditorKey> { key ->
                 EditorScreen(
-                    viewModel = viewModel { EditorViewModel(computers, key.computerId) },
+                    viewModel = viewModel { EditorViewModel(computers, secrets, key.computerId) },
                     onDone = { backStack.removeLastOrNull() },
                 )
             }
             entry<SessionKey> { key ->
                 SessionScreen(
-                    viewModel = viewModel { SessionViewModel(computers, key.computerId) },
-                    onDisconnect = { backStack.removeLastOrNull() },
+                    viewModel = viewModel {
+                        SessionViewModel(computers, secrets, context.getSystemService(ClipboardManager::class.java), key.computerId)
+                    },
+                    onClose = { backStack.removeLastOrNull() },
+                    onEdit = { id ->
+                        backStack.removeLastOrNull()
+                        backStack.add(EditorKey(id))
+                    },
                 )
             }
         },
