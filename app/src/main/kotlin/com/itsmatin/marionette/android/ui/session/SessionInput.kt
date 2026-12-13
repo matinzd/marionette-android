@@ -84,7 +84,7 @@ private enum class GesturePhase { PENDING, MOVING, LONG_PRESSED, TWO_PENDING, SC
  * Recognises the gestures [com.itsmatin.marionette.android.input.PointerMapper] understands: tap,
  * long press (then lift or drag), one-finger move, two-finger tap, two-finger scroll and pinch.
  */
-fun Modifier.remoteGestures(viewModel: SessionViewModel): Modifier = pointerInput(viewModel) {
+fun Modifier.remoteGestures(viewModel: SessionViewModel, onLongPress: () -> Unit): Modifier = pointerInput(viewModel) {
     val slop = viewConfiguration.touchSlop
     val longPress = viewConfiguration.longPressTimeoutMillis
     val minFling = viewConfiguration.minimumFlingVelocity
@@ -113,6 +113,8 @@ fun Modifier.remoteGestures(viewModel: SessionViewModel): Modifier = pointerInpu
                 }
                 if (event == null) {
                     phase = GesturePhase.LONG_PRESSED
+                    // Felt, since lifting now right-clicks and moving drags.
+                    onLongPress()
                     viewModel.gesture { longPress(last.view()) }
                     continue
                 }

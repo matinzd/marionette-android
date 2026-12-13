@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.onKeyEvent
@@ -81,6 +82,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -214,6 +216,7 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                     .asImageBitmap()
             }
         }
+        val haptics = LocalHapticFeedback.current
         val screenLabel = stringResource(R.string.remote_screen, state.computer?.displayName.orEmpty())
         // A hardware keyboard types into the remote screen whenever the system keyboard is not up,
         // so the screen holds the focus then.
@@ -249,7 +252,7 @@ fun SessionScreen(viewModel: SessionViewModel, onClose: () -> Unit, onEdit: (Str
                     true
                 }
                 .focusable()
-                .remoteGestures(viewModel),
+                .remoteGestures(viewModel, onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }),
         ) {
             if (state.remoteWidth > 0) {
                 // Clipped: a zoomed picture stays in its box, off the bars and the controls.
