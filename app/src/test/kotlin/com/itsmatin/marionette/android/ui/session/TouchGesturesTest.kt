@@ -175,4 +175,74 @@ class TouchGesturesTest {
         advanceTimeBy(SessionViewModel.DOUBLE_TAP_MS * 2)
         assertTrue(remote.rightClicks().isEmpty())
     }
+
+    /** Finding #7: one of two fingers lifted and the other dragged away: not a tap. */
+    @Test
+    fun aFingerThatDragsAfterTheOtherLiftedIsNotATwoFingerTap() = runTest {
+        val remote = RecordingRemote()
+        val viewModel = connectedSession(repository, folder.root, remote)
+        gestures(viewModel).apply {
+            down(Touch(0, Offset(300f, 300f), true), 0)
+            event(listOf(Touch(0, Offset(300f, 300f), true), Touch(1, Offset(400f, 300f), true)), 10)
+            event(listOf(Touch(0, Offset(300f, 300f), false), Touch(1, Offset(400f, 300f), true)), 50)
+            event(listOf(Touch(1, Offset(800f, 300f), true)), 100)
+            event(listOf(Touch(1, Offset(800f, 300f), false)), 150)
+        }
+        advanceTimeBy(SessionViewModel.DOUBLE_TAP_MS * 2)
+        assertTrue(remote.rightClicks().isEmpty())
+        viewModel.disconnect()
+    }
+
+    /** Finding #7: a second finger brushing the screen during a move is not a tap. */
+    @Test
+    fun aSecondFingerDuringAMoveIsNotATwoFingerTap() = runTest {
+        val remote = RecordingRemote()
+        val viewModel = connectedSession(repository, folder.root, remote)
+        gestures(viewModel).apply {
+            down(Touch(0, Offset(300f, 300f), true), 0)
+            event(listOf(Touch(0, Offset(400f, 300f), true)), 50)
+            event(listOf(Touch(0, Offset(410f, 300f), true), Touch(1, Offset(600f, 300f), true)), 60)
+            event(listOf(Touch(0, Offset(410f, 300f), false), Touch(1, Offset(600f, 300f), false)), 100)
+        }
+        advanceTimeBy(SessionViewModel.DOUBLE_TAP_MS * 2)
+        assertTrue(remote.rightClicks().isEmpty())
+        viewModel.disconnect()
+    }
+
+    /** Finding #7: a pinch finger that lifts and lands again elsewhere does not make the zoom jump. */
+    @Test
+    fun aPinchFingerThatLandsAgainDoesNotJump() = runTest {
+        val viewModel = connectedSession(repository, folder.root, RecordingRemote())
+        val zoom = { viewModel.display.value.viewport!!.zoom }
+        gestures(viewModel).apply {
+            down(Touch(0, Offset(500f, 400f), true), 0)
+            event(listOf(Touch(0, Offset(500f, 400f), true), Touch(1, Offset(700f, 400f), true)), 10)
+            event(listOf(Touch(0, Offset(400f, 400f), true), Touch(1, Offset(800f, 400f), true)), 20)
+            val pinched = zoom()
+            assertEquals(2f, pinched, 0.01f)
+            event(listOf(Touch(0, Offset(400f, 400f), true), Touch(1, Offset(800f, 400f), false)), 30)
+            event(listOf(Touch(0, Offset(400f, 400f), true), Touch(2, Offset(450f, 400f), true)), 40)
+            assertEquals("the new finger only sets a new start", pinched, zoom(), 0.01f)
+            event(listOf(Touch(0, Offset(400f, 400f), true), Touch(2, Offset(500f, 400f), true)), 50)
+            assertEquals(2 * pinched, zoom(), 0.01f)
+        }
+        viewModel.disconnect()
+    }
+
+    /** Finding #7: a third finger landing during a scroll sends no burst of wheel clicks. */
+    @Test
+    fun aThirdFingerDuringAScrollSendsNoBurst() = runTest {
+        val remote = RecordingRemote()
+        val viewModel = connectedSession(repository, folder.root, remote)
+        gestures(viewModel).apply {
+            down(Touch(0, Offset(500f, 300f), true), 0)
+            event(listOf(Touch(0, Offset(500f, 300f), true), Touch(1, Offset(600f, 300f), true)), 10)
+            event(listOf(Touch(0, Offset(500f, 350f), true), Touch(1, Offset(600f, 350f), true)), 20)
+            val before = remote.pointer.size
+            event(listOf(Touch(0, Offset(500f, 350f), true), Touch(1, Offset(600f, 350f), true), Touch(2, Offset(550f, 750f), true)), 30)
+            assertEquals("no wheel clicks", before, remote.pointer.size)
+            assertEquals("and no zoom", 1f, viewModel.display.value.viewport!!.zoom)
+        }
+        viewModel.disconnect()
+    }
 }

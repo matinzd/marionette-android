@@ -40,6 +40,13 @@ class TouchGestures(
     private var spanStart = 0f
     private var spanLast = 0f
     private var twoStartTime = 0L
+
+    /** The fingers the two-finger values above were measured with. */
+    private var twoIds = emptySet<Long>()
+
+    /** Where each finger was when two touched; one that moves past the slop spoils the tap. */
+    private val twoLanded = mutableMapOf<Long, Offset>()
+    private var twoTap = true
     private var dragging = false
     private val velocity = VelocityTracker()
 
@@ -86,19 +93,18 @@ class TouchGestures(
                     }
                 }
                 GesturePhase.TWO_PENDING ->
-                    if (time - twoStartTime < TWO_FINGER_TAP_MS) viewModel.twoFingerTap(twoLast.view(), doubleTapSlop)
+                    if (twoTap && time - twoStartTime < TWO_FINGER_TAP_MS) viewModel.twoFingerTap(twoLast.view(), doubleTapSlop)
                 GesturePhase.SCROLLING -> viewModel.gesture { scrollEnded(); PointerMapper.Output(emptyList()) }
                 GesturePhase.ZOOMING -> viewModel.zoomEnded()
             }
             return true
         }
         if (pressed.size >= 2 && (phase == GesturePhase.PENDING || phase == GesturePhase.MOVING)) {
+            // A finger that was already moving makes no tap: it is a brushed second finger.
+            twoTap = phase == GesturePhase.PENDING
             if (phase == GesturePhase.MOVING) viewModel.gesture { release() }
             phase = GesturePhase.TWO_PENDING
-            twoStart = centroid(pressed.map { it.position })
-            twoLast = twoStart
-            spanStart = span(pressed.map { it.position }, twoStart)
-            spanLast = spanStart
+            anchor(pressed)
             twoStartTime = time
             return false
         }
@@ -121,7 +127,19 @@ class TouchGestures(
                 viewModel.gesture { drag(position.view(), delta.view()) }
             }
             GesturePhase.TWO_PENDING, GesturePhase.SCROLLING, GesturePhase.ZOOMING -> {
+                if (phase == GesturePhase.TWO_PENDING) {
+                    for (finger in pressed) {
+                        val landed = twoLanded.getOrPut(finger.id) { finger.position }
+                        if ((finger.position - landed).getDistance() > slop) twoTap = false
+                    }
+                }
                 if (pressed.size < 2) return false
+                // A finger lifted and another landed, or a third joined: measure again from here
+                // rather than jump by the difference.
+                if (pressed.map { it.id }.toSet() != twoIds) {
+                    anchor(pressed)
+                    return false
+                }
                 val points = pressed.map { it.position }
                 val center = centroid(points)
                 val spread = span(points, center)
@@ -157,6 +175,16 @@ class TouchGestures(
             }
         }
         return false
+    }
+
+    private fun anchor(pressed: List<Touch>) {
+        val points = pressed.map { it.position }
+        twoStart = centroid(points)
+        twoLast = twoStart
+        spanStart = span(points, twoStart)
+        spanLast = spanStart
+        twoIds = pressed.map { it.id }.toSet()
+        for (finger in pressed) twoLanded.getOrPut(finger.id) { finger.position }
     }
 
     companion object {
