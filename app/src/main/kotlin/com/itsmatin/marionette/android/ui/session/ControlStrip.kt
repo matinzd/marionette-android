@@ -29,7 +29,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -728,7 +730,9 @@ private fun StripButton(
     val colors = MaterialTheme.colorScheme
     Column(
         modifier
-            .size(LABELLED_ITEM_WIDTH, LABELLED_ITEM_HEIGHT)
+            // Taller at a large font size, so the label is not cut off.
+            .width(LABELLED_ITEM_WIDTH)
+            .heightIn(min = LABELLED_ITEM_HEIGHT)
             .clip(MaterialTheme.shapes.medium)
             .background(if (checked == true) colors.secondaryContainer else Color.Transparent)
             .then(action),
@@ -762,7 +766,8 @@ private fun DisplayButton(displays: DisplayLayout, onDisplay: (Long?) -> Unit) {
             description = stringResource(R.string.displays),
             onClick = { open = true },
             modifier = Modifier.semantics { stateDescription = current },
-            badge = if (index >= 0) ({ Badge { Text("${index + 1}") } }) else null,
+            // TalkBack hears the display from the state description, so not the number again.
+            badge = if (index >= 0) ({ Badge { Text("${index + 1}", Modifier.clearAndSetSemantics {}) } }) else null,
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DisplayItem(stringResource(R.string.all_displays), index < 0) { open = false; onDisplay(null) }
