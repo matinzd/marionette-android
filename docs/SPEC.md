@@ -157,8 +157,9 @@ Key facts for the port:
   restart).
 - **SRP:** RFC 5054 4096-bit group, g = 5, SHA-512; U and I are both the account name;
   `x = H(salt ‖ H(":" ‖ PBKDF2-HMAC-SHA512(password, salt, iterations, 128)))`; option string
-  `mda=SHA-512,replay_detection,kdf=SALTED-SHA512-PBKDF2`. About 156,250 PBKDF2 rounds: run on
-  `Dispatchers.Default`, it must take under ~1 s. The **login key** after SRP is the first 16 bytes
+  `mda=SHA-512,replay_detection,kdf=SALTED-SHA512-PBKDF2`. About 156,250 PBKDF2 rounds; it must take under ~1 s. It runs
+  with the login's socket work on `Dispatchers.IO`, stops when the attempt is cancelled (the
+  thread is interrupted), and more than 2,000,000 rounds are refused. The **login key** after SRP is the first 16 bytes
   of `SHA-256(K)`. It unwraps the rekey and seals the
   session-select command 2 credentials.
 - **ClientInit:** `0xc1` (shared, session select, extended).
