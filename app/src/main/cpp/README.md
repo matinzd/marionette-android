@@ -47,6 +47,11 @@ never picks VeNCrypt or Anonymous TLS. It does pick Apple DH (30) or MSLogon II 
 has a `GetCredential` callback, and those logins then fail here. So `vnc_jni.c` does not set
 `GetCredential`, and limits the client to None and VNC Authentication with `SetClientAuthSchemes`.
 
+To add TLS later, build OpenSSL 3 for the two ABIs (the iOS app builds it from a pinned
+submodule) and switch `crypto_included.c`, `d3des.c`, `sha1.c` and `tls_none.c` to
+`crypto_openssl.c` and `tls_openssl.c`. To add Tight, give LibVNCClient a `tjDecompress` that uses
+the NDK's `AImageDecoder` (API 30+), as the iOS app does with Core Graphics.
+
 ## The JNI bridge (`vnc_jni.c`)
 
 Kept small on purpose; everything that can be decided in Kotlin is (`vnc/VncConnection.kt`).
@@ -56,9 +61,16 @@ Kept small on purpose; everything that can be decided in Kotlin is (`vnc/VncConn
   handshake by shutting its socket down.
 - **One thread.** Connect, the wait-and-handle loop and every send run on the session thread, in
   JNI calls from it. Callbacks use the `JNIEnv` of the current call; no thread is attached.
+- **Callbacks.** `onResize`, `onFrame`, `onClipboard` and `onCursor` on `VncClient`, looked up
+  once with `GetMethodID`. A failed lookup fails every plain VNC connection, so the R8 rules in
+  `app/proguard-rules.pro` keep every private `on*` method of `VncClient`.
 - **Pixels.** LibVNCClient's default 32-bit format is R, G, B, X in memory, the layout of an
   `RGBA_8888` Bitmap. At the end of each update the changed area is copied into the Bitmap with
-  alpha forced to 255 (`jnigraphics`).
+  alpha forced to 255 (`jnigraphics`). Kotlin hears of the update only when a pixel changed, so
+  the answer to a probe does not make it copy the whole screen.
+- **Probe.** `nativeRequestPixel` asks for one pixel, not incrementally, so the server must answer
+  even when nothing changed. Kotlin (`vnc/IdleProbe.kt`) sends it after 1 s of quiet, to see that
+  the link is alive and to time a round trip.
 - **Errors.** Why a handshake failed is only in LibVNCClient's log lines; their format strings are
   matched, as the iOS shim does, and kept per thread.
 - **Text.** Clipboard text, the desktop name and reasons cross as `byte[]` (Kotlin decodes them).
@@ -66,9 +78,6 @@ Kept small on purpose; everything that can be decided in Kotlin is (`vnc/VncConn
 - **Clipboard.** Classic cut text only. Setting `GotXCutTextUTF8` would announce the extended
   clipboard, of which LibVNCClient handles only Provide, so servers that send Notify would never
   deliver. The extended clipboard (UTF-8, as the iOS shim does it) is a later step.
-- **Encodings.** `copyrect zrle zlib hextile raw`. The server draws the pointer into the framebuffer.
-
-To add them later, build OpenSSL 3 for the two ABIs (the iOS app builds it from a pinned
-submodule) and switch `crypto_included.c`, `d3des.c`, `sha1.c` and `tls_none.c` to
-`crypto_openssl.c` and `tls_openssl.c`. To add Tight, give LibVNCClient a `tjDecompress` that uses
-the NDK's `AImageDecoder` (API 30+), as the iOS app does with Core Graphics.
+- **Encodings.** `copyrect zrle zlib hextile raw`. The pointer's shape comes apart from the
+  picture (`useRemoteCursor`, RichCursor and XCursor): `GotCursorShape` hands it to `onCursor` as
+  Android colours, clear where the mask is not set.

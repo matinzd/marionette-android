@@ -63,7 +63,7 @@ What works today:
 - **Connection readout.** More > Connection shows screen updates a second and, on plain VNC, the
   round trip (measured with a one-pixel request after 1 s of quiet). When nothing at all comes from
   the computer for 6 s, a "Weak Connection" mark comes onto the strip and a dot onto the folded
-  handle. Nothing is measured in the background or in the demo.
+  handle, and More hides the old round trip. Nothing is measured in the background or in the demo.
 - **Clipboard.** Modes When You Paste (the default), Automatically and Off. On plain VNC sessions,
   text goes both ways. On Mac sessions, Paste types the text, because Apple's clipboard messages are
   not ported yet. "Automatically" sends copies only on encrypted sessions that carry a clipboard, so
